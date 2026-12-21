@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Readable} from 'node:stream';
-import {handle} from './server.mjs';
+import {handle,startHost} from './server.mjs';
 async function api(action,fields={},expected=200){
   const req=Object.assign(Readable.from([JSON.stringify({...fields,action})]),{
     headers:{origin:'https://play.example.org','content-type':'application/json'},method:'POST',url:'/api/room'});
@@ -81,4 +81,62 @@ test('only waiting host can generate a public room link',async()=>{
   await api('invite',{code:a.code,token:b.token},403);
   await api('start',{...host,version:b.version});
   await api('invite',host,403);
+});
+
+test('Mac launcher opens the bound port once, including when 3000 is taken',async()=>{
+  const {EventEmitter}=await import('node:events');
+  for(const occupied of [false,true]){
+    const server=new EventEmitter(),opened=[];
+    server.listen=(port,host)=>{
+      assert.equal(host,'0.0.0.0');
+      if(occupied && port===3000)return server.emit('error',{code:'EADDRINUSE'});
+      server.address=()=>({port:port||41234});
+      assert.equal(opened.length,0);
+      server.emit('listening');
+    };
+    startHost(server,url=>opened.push(url),()=>{});
+    assert.deepEqual(opened,['http://127.0.0.1:'+(occupied?41234:3000)+'/']);
+  }
+});
+
+test('iPad waits for the current phone, shows only its reveal, and passes all 60 turns',async()=>{
+  const screen=await api('create',{mode:'party',display:true});
+  const {code}=screen,ipad={code,token:screen.token};
+  assert.equal(screen.you,-1);
+  assert.deepEqual(screen.names,[]);
+  assert.ok((await api('invite',ipad)).url.endsWith(code));
+  const phones=[];
+  for(const name of ['Ice','Friend']){
+    const member=await api('join',{code,name});
+    phones.push({code,token:member.token});
+    if(phones.length===1)await api('start',{...ipad,version:member.version},400);
+  }
+  const lobby=await api('state',ipad);
+  await api('start',{...phones[0],version:lobby.version},400);
+  let s=await api('start',{...ipad,version:lobby.version});
+  const seen=new Set();
+  for(let k=0;k<60;k++){
+    const current=phones[k%2],other=phones[1-k%2];
+    assert.equal(s.turn,k%2);
+    assert.equal(s.shown,null);
+    assert.equal(s.revealed,false);
+    await api('draw',{...other,version:s.version},403);
+    await api('draw',{...ipad,version:s.version},403);
+    await api('next',{...ipad,version:s.version},403);
+    const card=await api('draw',{...current,version:s.version});
+    const shown=await api('state',ipad);
+    assert.equal(shown.shown,card.hand.at(-1));
+    assert.equal(shown.phase,'playing');
+    assert.deepEqual(shown.hand,[]);
+    seen.add(shown.shown);
+    assert.equal((await api('state',other)).shown,null);
+    await api('draw',{...current,version:shown.version},403);
+    await api('next',{...current,version:shown.version},403);
+    s=await api('next',{...ipad,version:shown.version});
+  }
+  assert.equal(seen.size,60);
+  assert.equal(s.phase,'finished');
+  assert.equal(s.shown,null);
+  await api('leave',ipad);
+  await api('state',phones[0],403);
 });

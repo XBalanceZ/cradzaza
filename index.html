@@ -16,6 +16,7 @@
 </div>
 <button class="main" id="start">เล่นบนเครื่องเดียว　→</button>
 <button id="openOnline">เล่นออนไลน์ · สร้างหรือเข้าห้อง</button>
+<button id="screenHost">จอกลาง iPad · สร้างห้องพร้อม QR</button>
 </section></main>
 <main id="online" class="screen" hidden>
 <section id="entry">
@@ -27,7 +28,7 @@
 <button id="join">เข้าห้อง</button><button id="backHome">‹ เลือกเกม</button>
 </section>
 <section id="table" hidden>
-<h1 id="roomTitle"></h1><span>รหัสห้อง</span><b id="roomCode"></b>
+<h1 id="roomTitle"></h1><span id="codeLabel">รหัสห้อง</span><b id="roomCode"></b>
 <section id="invite" hidden>
 <strong>สแกนเพื่อเข้าห้อง</strong>
 <canvas id="qr" role="img" aria-label="QR Code สำหรับเข้าห้อง" hidden></canvas>
@@ -35,6 +36,14 @@
 <button id="copyInvite" hidden>คัดลอกลิงก์ห้อง</button>
 </section>
 <p id="members"></p><strong id="roomStatus" aria-live="polite"></strong>
+<div id="stageLive" hidden>
+<p id="cue"></p>
+<button id="liveCard" aria-label="เปิดไพ่บนจอกลาง" disabled>
+<span class="back"></span>
+<span id="liveFace" hidden><small id="liveKind"></small><strong id="liveTitle"></strong><span id="liveText"></span><small id="liveRule"></small></span>
+</button>
+<button class="main" id="pass" hidden>ส่งคิวถัดไป →</button>
+</div>
 <button id="begin" hidden class="main">เริ่มเกม</button>
 <div id="mine" hidden><div id="cover"><div class="back"></div></div>
 <ul id="private" hidden></ul><p id="personal"></p>

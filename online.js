@@ -1,6 +1,6 @@
 (()=>{
   const key='cradzaza.room';
-  let session=null,state=null,busy=false,visible=false;
+  let session=null,state=null,busy=false,visible=false,queued=null;
   const message=$('notice');
 
   async function showInvite(code){
@@ -38,6 +38,31 @@
     $('peek').textContent='เปิดดูไพ่ของฉัน';
     $('cover').hidden=false;
   }
+  function renderDisplay(s){
+    const screen=s.you===-1, active=s.display && s.phase==='playing';
+    const mine=s.turn===s.you;
+    $('table').classList.toggle('live',!!active);
+    $('table').classList.toggle('bigScreen',screen);
+    $('stageLive').hidden=!active;
+    $('depart').textContent=screen?'ปิดห้อง':'ออกจากห้อง';
+    $('pass').hidden=!active||!screen||!s.revealed;
+    $('liveCard').disabled=!active||!mine||s.revealed;
+    const card=active && s.shown!=null?games.party.cards[s.shown]:null;
+    $('liveFace').hidden=!card;
+    $('liveCard').querySelector('.back').hidden=!!card;
+    $('liveKind').textContent=card?games.party.kind(card):'';
+    $('liveTitle').textContent=card?.n||'';
+    $('liveText').textContent=card?.t||'';
+    $('liveRule').textContent=card?games.party.hint(card):'';
+    if(!active)return;
+    const name=s.names[s.turn];
+    $('roomStatus').textContent=(mine?'ตาของคุณ · ':'ตาของ ')+name;
+    $('cue').textContent=s.revealed?(screen?'เปิดไพ่แล้ว':mine?'ไพ่ของคุณกำลังแสดงบนจอกลาง':'ดูไพ่บนจอกลาง'):
+      mine?'แตะไพ่เพื่อเปิดให้ทุกคนเห็นบนจอกลาง':'รอ '+name+' แตะไพ่บนมือถือ';
+    $('liveFace').classList.toggle('gold',!!card?.y);
+    $('pass').textContent=s.leftCount?'ส่งคิวให้ '+s.names[(s.turn+1)%s.names.length]+' →':'จบรอบ';
+    $('roomTitle').textContent='ไพ่เอื้องาม　·　เหลือ '+s.leftCount+' ใบ';
+  }
   function render(s){
     if(state?.version===s.version && state.code===s.code)return;
     if(!state || state.hand.length!==s.hand.length)cover();
@@ -48,21 +73,23 @@
     $('table').hidden=false;
     $('roomCode').textContent=s.code;
     $('roomTitle').textContent=games[s.mode].title;
-    $('members').textContent=s.names.map((n,i)=>n+(i===s.you?' (คุณ)':'')+(i===0?' ♛':'')).join('　·　');
+    $('members').textContent=s.names.map((n,i)=>n+(i===s.you?' (คุณ)':'')+(i===0&&!s.display?' ♛':'')).join('　·　');
     const waiting=s.phase==='waiting',playing=s.phase==='playing';
-    const showQR=waiting && s.you===0;
+    const host=s.display?s.you===-1:s.you===0;
+    const showQR=waiting && host;
     if(showQR && $('invite').hidden){
       $('invite').hidden=false;
       showInvite(s.code);
     }
     $('invite').hidden=!showQR;
-    $('roomStatus').textContent=waiting?'ส่งรหัสให้เพื่อนเข้าห้อง · '+s.names.length+'/12 คน':
+    $('roomStatus').textContent=waiting?(host?'ส่งรหัสให้เพื่อนเข้าห้อง':'รอเจ้าของห้องเริ่มเกม')+' · '+s.names.length+'/12 คน':
       playing?(s.turn===s.you?'ถึงตาคุณแล้ว':'รอ '+s.names[s.turn]+' จั่วไพ่')+' · เหลือ '+s.leftCount+' ใบ':'จบรอบแล้ว';
-    $('begin').hidden=playing||s.you!==0;
+    $('begin').hidden=playing||!host;
     $('begin').disabled=s.names.length<2;
     $('begin').textContent=waiting?'เริ่มเกม':'เล่นอีกรอบ';
-    $('take').hidden=!playing||s.turn!==s.you;
-    $('mine').hidden=waiting;
+    $('take').hidden=!!s.display||!playing||s.turn!==s.you;
+    $('mine').hidden=waiting||!!s.display;
+    renderDisplay(s);
     $('peek').disabled=!s.hand.length;
     $('personal').textContent='ไพ่ของฉัน · '+s.hand.length+' ใบ';
   }
@@ -79,15 +106,18 @@
     $('home').hidden=false;
     message.textContent='';
   }
-  async function send(action){
-    if(busy)return;
-    if(location.protocol==='file:'){
-      message.textContent='โหมดออนไลน์ต้องเปิดผ่านเซิร์ฟเวอร์ node server.mjs';
+  async function send(action,display=false){
+    if(busy){
+      if(busy==='state' && action!=='state')queued={action,version:state?.version};
       return;
     }
-    busy=true;
+    if(location.protocol==='file:'){
+      message.textContent='บน Mac ให้ดับเบิลคลิก Start-Cradzaza.command ในโฟลเดอร์เกม แล้วเล่นผ่านหน้าเว็บที่เปิดขึ้น';
+      return;
+    }
+    busy=action;
     try{
-      const payload=session?{...session,version:state?.version}:{mode,name:$('nickname').value,code:$('joinCode').value.trim().toUpperCase()};
+      const payload=session?{...session,version:state?.version}:{mode,display,name:$('nickname').value,code:$('joinCode').value.trim().toUpperCase()};
       const response=await fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({...payload,action}),signal:AbortSignal.timeout(8000)});
       const result=await response.json();
@@ -107,8 +137,21 @@
       render(result);
     }catch{
       message.textContent=session?'เชื่อมต่อไม่ได้ กำลังลองใหม่…':'เชื่อมต่อไม่ได้ ตรวจสอบว่าเว็บเปิดผ่าน server.mjs';
-    }finally{busy=false}
+    }finally{
+      busy=false;
+      const pending=queued;
+      queued=null;
+      if(pending && session && pending.version===state?.version)send(pending.action);
+    }
   }
+  $('screenHost').onclick=()=>{
+    if(busy)return;
+    $('openOnline').click();
+    $('nickname').blur();
+    send('create',true);
+  };
+  $('liveCard').onclick=()=>send('draw');
+  $('pass').onclick=()=>send('next');
   $('openOnline').onclick=()=>{
     $('home').hidden=true;
     $('online').hidden=false;
@@ -118,7 +161,7 @@
   $('backHome').onclick=()=>{if(!busy)exit()};
   for(const [id,action] of Object.entries({create:'create',join:'join',begin:'start',take:'draw'}))
     $(id).onclick=()=>send(action);
-  $('depart').onclick=()=>{if(confirm('ออกจากห้องและทิ้งไพ่ของคุณ?'))send('leave')};
+  $('depart').onclick=()=>{if(confirm(state?.you===-1?'ปิดห้องสำหรับทุกคน?':'ออกจากห้องและทิ้งไพ่ของคุณ?'))send('leave')};
   $('peek').onclick=()=>{
     if(visible)return cover();
     const cards=games[state.mode].cards;
@@ -153,5 +196,9 @@
     send('state');
   }
   $('forget').onclick=()=>{if(!busy)exit()};
-  setInterval(()=>{if(session&&!document.hidden)send('state')},1500);
+  function poll(){
+    if(session&&!document.hidden&&!busy)send('state');
+    setTimeout(poll,state?.display?650:1500);
+  }
+  setTimeout(poll,1500);
 })();

@@ -1,3 +1,4 @@
+import {execFile} from 'node:child_process';
 import {createServer} from 'node:http';
 import {randomBytes,randomInt} from 'node:crypto';
 import {readFileSync} from 'node:fs';
@@ -41,9 +42,14 @@ setInterval(()=>{
 function requireThat(ok,message,status=400){
   if(!ok) throw Object.assign(new Error(message),{status});
 }
-function play({action,code,token,name,mode,version},origin){
+function play({action,code,token,name,mode,version,display},origin){
   let r=rooms.get(code), issued;
   if(action==='create'||action==='join'){
+    const makeScreen=action==='create' && display===true;
+    if(makeScreen){
+      requireThat(mode==='party','จอกลางใช้กับไพ่เอื้องาม');
+      name='จอกลาง';
+    }
     requireThat(typeof name==='string' && name.trim() && name.length<=20,'กรอกชื่อ 1–20 ตัวอักษร');
     name=name.trim();
     if(action==='create'){
@@ -57,24 +63,29 @@ function play({action,code,token,name,mode,version},origin){
     requireThat(r.members.length<12,'ห้องเต็มแล้ว');
     requireThat(!r.members.some(m=>m.name===name),'ชื่อนี้ถูกใช้แล้ว');
     issued=token=randomBytes(32).toString('hex');
-    r.members.push({token,name,hand:[]});
+    if(makeScreen)r.screenToken=token;
+    else r.members.push({token,name,hand:[]});
     r.version++;
   }
   const i=r?.members.findIndex(m=>m.token===token)??-1;
-  requireThat(i>=0,'ห้องหมดอายุหรือไม่มีสิทธิ์เข้าห้อง',403);
+  const screen=!!r?.screenToken && token===r.screenToken;
+  const host=r?.screenToken?screen:i===0;
+  requireThat(screen||i>=0,'ห้องหมดอายุหรือไม่มีสิทธิ์เข้าห้อง',403);
   const me=r.members[i];
   r.active=Date.now();
   if(action==='invite'){
-    requireThat(i===0 && r.phase==='waiting','เฉพาะเจ้าของห้องก่อนเริ่มเกม',403);
+    requireThat(host && r.phase==='waiting','เฉพาะเจ้าของห้องก่อนเริ่มเกม',403);
     return invitation(code,origin);
   }
   if(action==='leave'){
+    if(screen){rooms.delete(code);return {left:true}}
+    if(i===r.turn)r.shown=null;
     r.members.splice(i,1);
-    if(!r.members.length) rooms.delete(code);
+    if(!r.members.length && !r.screenToken) rooms.delete(code);
     else {
       if(i<r.turn) r.turn--;
-      r.turn%=r.members.length;
-      if(r.members.length===1 && r.phase==='playing') r.phase='finished';
+      r.turn%=r.members.length||1;
+      if((r.members.length<2 || (!r.deck.length && r.shown==null)) && r.phase==='playing'){r.phase='finished';r.shown=null}
       r.version++;
     }
     return {left:true};
@@ -82,22 +93,32 @@ function play({action,code,token,name,mode,version},origin){
   if(!['create','join','state'].includes(action)){
     requireThat(version===r.version,'สถานะเปลี่ยนแล้ว กำลังอัปเดต',409);
     if(action==='start'){
-      requireThat(i===0 && r.phase!=='playing' && r.members.length>=2,'รอเจ้าของห้องและผู้เล่นอย่างน้อยสองคน');
+      requireThat(host && r.phase!=='playing' && r.members.length>=2,'รอเจ้าของห้องและผู้เล่นอย่างน้อยสองคน');
       r.deck=Array.from({length:games[r.mode].cards.length},(_,id)=>id);
       r.members.forEach(m=>m.hand=[]);
+      r.shown=null;
       r.turn=0;
       r.phase='playing';
     }else if(action==='draw'){
-      requireThat(r.phase==='playing' && i===r.turn,'ยังไม่ถึงตาคุณ',403);
+      requireThat(r.phase==='playing' && r.shown==null && i===r.turn,'ยังไม่ถึงตาคุณ',403);
       me.hand.push(r.deck.splice(randomInt(r.deck.length),1)[0]);
-      r.turn=(i+1)%r.members.length;
-      if(!r.deck.length) r.phase='finished';
+      if(r.screenToken)r.shown=me.hand.at(-1);
+      else{
+        r.turn=(i+1)%r.members.length;
+        if(!r.deck.length) r.phase='finished';
+      }
+    }else if(action==='next'){
+      requireThat(r.screenToken && r.phase==='playing' && r.shown!=null && screen,'ยังส่งคิวไม่ได้',403);
+      r.shown=null;
+      r.turn=(r.turn+1)%r.members.length;
+      if(!r.deck.length)r.phase='finished';
     }else requireThat(false,'คำสั่งไม่ถูกต้อง');
     r.version++;
   }
-  // Only this session's card indices cross the network.
+  // The shared screen gets only the current reveal, never a player's hand.
   return {code,token:issued,mode:r.mode,version:r.version,phase:r.phase,
-    names:r.members.map(m=>m.name),you:i,turn:r.turn,leftCount:r.deck.length,hand:[...me.hand]};
+    names:r.members.map(m=>m.name),you:i,turn:r.turn,leftCount:r.deck.length,hand:screen?[]:[...me.hand],
+    ...(r.screenToken?{display:true,shown:screen||i===r.turn?r.shown??null:null,revealed:r.shown!=null}:{})};
 }
 
 export async function handle(req,res){
@@ -124,7 +145,39 @@ export async function handle(req,res){
     res.end(JSON.stringify({error:e.status?e.message:'ข้อมูลไม่ถูกต้อง'}));
   }
 }
+
+export function startHost(server, openBrowser, log=console.log){
+  function listen(port){
+    function failed(error){
+      server.off('listening',ready);
+      if(error.code==='EADDRINUSE' && port!==0)return listen(0);
+      log('เปิดเซิร์ฟเวอร์ไม่ได้ ('+error.code+') กรุณาตรวจสอบสิทธิ์เครือข่ายของ Terminal');
+      process.exitCode=1;
+    }
+    function ready(){
+      server.off('error',failed);
+      const url='http://127.0.0.1:'+server.address().port+'/';
+      log('Cradzaza พร้อมเล่น '+url);
+      log('เลือกเกม → เล่นออนไลน์ → ใส่ชื่อ → สร้างห้อง แล้วให้เพื่อนใน Wi-Fi เดียวกันสแกน QR');
+      log('เปิดหน้าต่างนี้ไว้ระหว่างเล่น กด Control+C เมื่อจบเกม');
+      for(const net of Object.values(networkInterfaces()).flat()){
+        if(!net.internal && net.family==='IPv4' && /^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(net.address))
+          log('เปิดใน Safari บน iPad → http://'+net.address+':'+server.address().port+'/ แล้วเลือก “จอกลาง iPad”');
+      }
+      openBrowser(url);
+    }
+    server.once('error',failed);
+    server.once('listening',ready);
+    server.listen(port,'0.0.0.0');
+  }
+  listen(3000);
+}
 if(import.meta.url===pathToFileURL(process.argv[1]).href){
-  const port=Number(process.env.PORT||3000);
-  createServer(handle).listen(port,()=>console.log('Cradzaza http://localhost:'+port));
+  const server=createServer(handle);
+  if(!process.argv.includes('--open')){
+    const port=Number(process.env.PORT||3000);
+    server.listen(port,()=>console.log('Cradzaza http://localhost:'+port));
+  }else startHost(server,url=>execFile('/usr/bin/open',[url],error=>{
+    if(error)console.log('กรุณาเปิดลิงก์นี้ในเบราว์เซอร์ '+url);
+  }));
 }

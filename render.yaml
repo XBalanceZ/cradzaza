@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: cradzaza
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: node --test server.test.mjs
+    startCommand: node server.mjs
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
