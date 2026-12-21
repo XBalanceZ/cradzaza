@@ -42,6 +42,15 @@ setInterval(()=>{
 function requireThat(ok,message,status=400){
   if(!ok) throw Object.assign(new Error(message),{status});
 }
+function refill(r){
+  if(!r.deck.length && r.extra){
+    const pool=Array.from({length:games[r.mode].cards.length},(_,id)=>id);
+    while(r.extra && pool.length){
+      r.deck.push(pool.splice(randomInt(pool.length),1)[0]);
+      r.extra--;
+    }
+  }
+}
 function play({action,code,token,name,mode,version,display},origin){
   let r=rooms.get(code), issued;
   if(action==='create'||action==='join'){
@@ -55,14 +64,22 @@ function play({action,code,token,name,mode,version,display},origin){
       requireThat(rooms.size<1000,'ห้องเต็มแล้ว');
       requireThat(typeof mode==='string' && Object.hasOwn(games,mode),'เลือกเกมก่อน');
       do code=randomBytes(4).toString('hex').toUpperCase();while(rooms.has(code));
-      r={mode,phase:'waiting',members:[],turn:0,version:0,deck:[]};
+      r={mode,phase:'waiting',members:[],turn:0,version:0,deck:[],history:[]};
       rooms.set(code,r);
     }
-    requireThat(r && r.phase==='waiting','ไม่พบห้องหรือเกมเริ่มแล้ว');
+    requireThat(r && (r.screenToken || r.phase==='waiting'),'ไม่พบห้องหรือเกมเริ่มแล้ว');
     requireThat(!r.members.some(m=>m.name===name),'ชื่อนี้ถูกใช้แล้ว');
     issued=token=randomBytes(32).toString('hex');
     if(makeScreen)r.screenToken=token;
-    else r.members.push({token,name,hand:[]});
+    else {
+      r.members.push({token,name,hand:[]});
+      if(r.phase==='playing'){
+        // Reserve enough turns to reach the new last seat, even during the final reveal.
+        const needed=r.members.length-r.turn-(r.shown==null?0:1);
+        r.extra=Math.max(r.extra,needed-r.deck.length);
+        refill(r);
+      }
+    }
     r.version++;
   }
   const i=r?.members.findIndex(m=>m.token===token)??-1;
@@ -72,7 +89,7 @@ function play({action,code,token,name,mode,version,display},origin){
   const me=r.members[i];
   r.active=Date.now();
   if(action==='invite'){
-    requireThat(host && r.phase==='waiting','เฉพาะเจ้าของห้องก่อนเริ่มเกม',403);
+    requireThat(host && (screen || r.phase==='waiting'),'เฉพาะเจ้าของห้องที่เปิดรับผู้เล่น',403);
     return invitation(code,origin);
   }
   if(action==='leave'){
@@ -95,6 +112,7 @@ function play({action,code,token,name,mode,version,display},origin){
       r.deck=Array.from({length:games[r.mode].cards.length},(_,id)=>id);
       // Large groups get at least one turn each, without repeats until the pack runs out.
       r.extra=r.screenToken?Math.max(0,r.members.length-r.deck.length):0;
+      r.history=[];
       r.members.forEach(m=>m.hand=[]);
       r.shown=null;
       r.turn=0;
@@ -102,13 +120,8 @@ function play({action,code,token,name,mode,version,display},origin){
     }else if(action==='draw'){
       requireThat(r.phase==='playing' && r.shown==null && i===r.turn,'ยังไม่ถึงตาคุณ',403);
       me.hand.push(r.deck.splice(randomInt(r.deck.length),1)[0]);
-      if(!r.deck.length && r.extra){
-        const pool=Array.from({length:games[r.mode].cards.length},(_,id)=>id);
-        while(r.extra && pool.length){
-          r.deck.push(pool.splice(randomInt(pool.length),1)[0]);
-          r.extra--;
-        }
-      }
+      refill(r);
+      if(r.screenToken)r.history.push({name:me.name,id:me.hand.at(-1)});
       if(r.screenToken)r.shown=me.hand.at(-1);
       else{
         r.turn=(i+1)%r.members.length;
@@ -122,9 +135,10 @@ function play({action,code,token,name,mode,version,display},origin){
     }else requireThat(false,'คำสั่งไม่ถูกต้อง');
     r.version++;
   }
-  // The shared screen gets only the current reveal, never a player's hand.
+  // Only the shared screen receives the round log of public reveals.
   return {code,token:issued,mode:r.mode,version:r.version,phase:r.phase,
     names:r.members.map(m=>m.name),you:i,turn:r.turn,leftCount:r.deck.length+(r.extra||0),hand:screen?[]:[...me.hand],
+    ...(screen?{history:r.history}:{}),
     ...(r.screenToken?{display:true,shown:screen||i===r.turn?r.shown??null:null,revealed:r.shown!=null}:{})};
 }
 

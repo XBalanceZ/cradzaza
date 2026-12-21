@@ -177,3 +177,43 @@ for(const [mode,count] of [['choice',1],['choice',45],['party',61]]){
     await api('leave',screen);
   });
 }
+
+for(const mode of ['party','choice'])test(mode+' late QR joins, last reveal and round history',async()=>{
+  const {code,token}=await api('create',{display:true,mode});
+  const screen={code,token};
+  const join=async name=>({code,token:(await api('join',{code,name})).token});
+  const first=await join('A');
+  const act=async(action,who)=>api(action,{...who,version:(await api('state',who)).version});
+  await act('start',screen);
+  assert.ok((await api('invite',screen)).url.endsWith(code));
+  await api('invite',first,403);
+  const second=await join('B');
+  assert.equal((await api('state',screen)).turn,0);
+  const expected=[];
+  const total=mode==='party'?60:20;
+  for(let n=0;n<total;n++){
+    const who=n%2?second:first;
+    const card=await act('draw',who);
+    assert.equal('history' in card,false);
+    expected.push({name:n%2?'B':'A',id:card.shown});
+    if(n<total-1)await act('next',who);
+  }
+  const third=await join('C');
+  const state=await api('state',screen);
+  assert.deepEqual(state.history,expected);
+  assert.equal(state.shown,expected.at(-1).id);
+  assert.equal(state.leftCount,1);
+  assert.equal(state.turn,1);
+  const guest=await api('state',third);
+  assert.equal(guest.shown,null);
+  assert.equal('history' in guest,false);
+  assert.deepEqual(guest.hand,[]);
+  assert.equal((await act('next',second)).turn,2);
+  const last=await act('draw',third);
+  assert.equal((await act('next',third)).phase,'finished');
+  await join('D');
+  await api('leave',third);
+  assert.deepEqual((await api('state',screen)).history.at(-1),{name:'C',id:last.shown});
+  assert.deepEqual((await act('start',screen)).history,[]);
+  await api('leave',screen);
+});

@@ -122,3 +122,21 @@ li{margin:0 0 10px;padding:8px 12px;border-radius:10px;list-style:none;backgroun
 @keyframes putAway{to{transform:translate(-48%,8%) rotate(-16deg) scale(.74);opacity:0}}
 @keyframes dealNext{from{transform:translate(36%,-6%) rotate(12deg) scale(.8);opacity:0}}
 @keyframes turnName{from{opacity:0;transform:translateY(8px)}}
+#roundLog form{position:sticky;top:-20px;display:flex;align-items:center;justify-content:space-between;background:#141026;padding:12px 0}
+#roundLog h2{font-size:1.25rem}
+#logCards{padding:0;text-align:left;overflow-wrap:anywhere}
+#online .live.bigScreen #invite{grid-row:auto;grid-column:auto;gap:6px}
+.live.bigScreen #qr{width:min(35vw,180px)}
+.live.bigScreen #inviteHint{font-size:.8rem}
+@media(min-width:700px){
+  #online #table.live.bigScreen{width:min(100%,1040px);grid-template-columns:minmax(0,1fr) minmax(205px,28%);column-gap:22px}
+  #online .live.bigScreen #invite{grid-column:2;grid-row:1/4;align-self:center}
+  .live.bigScreen #roomTitle,.live.bigScreen #roomStatus,.live.bigScreen #stageLive{grid-column:1}
+  .live.bigScreen #logOpen{grid-column:2;grid-row:4}
+  .live.bigScreen #depart{grid-column:1;grid-row:4}
+  .live.bigScreen #qr{width:min(23vw,32dvh,240px)}
+}
+@media(max-width:699px){
+  .live.bigScreen #invite{order:1}
+  .live.bigScreen #depart{order:2}
+}

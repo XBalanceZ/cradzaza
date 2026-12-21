@@ -46,7 +46,7 @@
       return;
     }
     const start=previous?.phase!=='playing';
-    if(!start && previous.revealed===s.revealed && previous.leftCount===s.leftCount
+    if(!start && previous.revealed===s.revealed && previous.shown===s.shown && (previous.history?.length===s.history?.length)
       && previous.names[previous.turn]===s.names[s.turn])return;
     stopEffect();
     if(!card.animate || matchMedia('(prefers-reduced-motion: reduce)').matches)return;
@@ -124,7 +124,14 @@
     $('members').textContent=s.names.map((n,i)=>n+(i===s.you?' (คุณ)':'')+(i===0&&!s.display?' ♛':'')).join('　·　');
     const waiting=s.phase==='waiting',playing=s.phase==='playing';
     const host=s.display?s.you===-1:s.you===0;
-    const showQR=waiting && host;
+    const showQR=host && (waiting || s.display);
+    $('logOpen').hidden=!s.display||waiting;
+    const count=s.history?.length??s.hand.length;
+    $('logOpen').textContent=(s.you===-1?'ประวัติไพ่ทั้งวง':'ประวัติไพ่ของฉัน')+' · '+count;
+    if($('roundLog').open){
+      if(waiting || !count)$('roundLog').close();
+      else if(count!==(previous?.history?.length??previous?.hand.length))fillLog();
+    }
     if(showQR && $('invite').hidden){
       $('invite').hidden=false;
       showInvite(s.code);
@@ -141,7 +148,25 @@
     $('peek').disabled=!s.hand.length;
     $('personal').textContent='ไพ่ของฉัน · '+s.hand.length+' ใบ';
   }
+  function fillLog(){
+    const entries=state.history??state.hand.map(id=>({id,name:state.names[state.you]}));
+    $('logTitle').textContent=state.you===-1?'ประวัติไพ่ทั้งวง':'ประวัติไพ่ของฉัน';
+    const list=$('logCards');
+    list.replaceChildren();
+    if(!entries.length)list.textContent='ยังไม่มีไพ่ที่เปิดในรอบนี้';
+    entries.forEach(({id,name},index)=>{
+      const card=games[state.mode].cards[id];
+      const row=document.createElement('li'),heading=document.createElement('strong');
+      row.className=card.y?'y':'';
+      heading.textContent=(index+1)+' · '+name+' — '+card.n;
+      row.append(heading,document.createElement('br'),card.t);
+      list.prepend(row);
+    });
+  }
+  $('logOpen').onclick=()=>{fillLog();$('roundLog').showModal()};
+  $('roundLog').onclose=()=>$('logCards').replaceChildren();
   function exit(){
+    if($('roundLog').open)$('roundLog').close();
     stopEffect();
     session=state=null;
     $('invite').hidden=true;
