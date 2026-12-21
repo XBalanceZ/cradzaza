@@ -79,3 +79,5 @@ li{margin:0 0 10px;padding:8px 12px;border-radius:10px;list-style:none;backgroun
 #notice{color:#ffe39d}
 #notice:empty,#notice:empty+#forget{display:none}
 #online button:disabled{opacity:.5}
+#online #invite{width:100%;justify-items:center;gap:9px;color:#ffe39d}
+#qr{width:min(68vw,36dvh,340px);height:auto;border-radius:10px;image-rendering:pixelated}

@@ -4,7 +4,7 @@ import {Readable} from 'node:stream';
 import {handle} from './server.mjs';
 async function api(action,fields={},expected=200){
   const req=Object.assign(Readable.from([JSON.stringify({...fields,action})]),{
-    headers:{'content-type':'application/json'},method:'POST',url:'/api/room'});
+    headers:{origin:'https://play.example.org','content-type':'application/json'},method:'POST',url:'/api/room'});
   let data;
   const res={statusCode:200,setHeader(){},end(text){data=JSON.parse(text)}};
   await handle(req,res);
@@ -68,4 +68,17 @@ test('landing page loads the game scripts and assets',async()=>{
     for(const c of game.cards)assert.ok(c.n && c.t && game.kind(c) && game.hint(c));
   }
   for(const file of ['/styles.css','/card-back.jpg'])assert.ok(await get(file));
+});
+
+test('only waiting host can generate a public room link',async()=>{
+  const a=await api('create',{mode:'party',name:'Host'});
+  const host={code:a.code,token:a.token};
+  const {url,rows}=await api('invite',host);
+  assert.equal(url,'https://play.example.org/#join='+a.code);
+  assert.ok(rows.length>=21 && rows.every(row=>row.length===rows.length && /^[01]+$/.test(row)));
+  assert.equal(rows[0].slice(0,7),'1111111');
+  const b=await api('join',{code:new URL(url).hash.slice(6),name:'Guest'});
+  await api('invite',{code:a.code,token:b.token},403);
+  await api('start',{...host,version:b.version});
+  await api('invite',host,403);
 });

@@ -3,6 +3,34 @@
   let session=null,state=null,busy=false,visible=false;
   const message=$('notice');
 
+  async function showInvite(code){
+    const current=session;
+    const canvas=$('qr'),copy=$('copyInvite'),hint=$('inviteHint');
+    canvas.hidden=copy.hidden=true;
+    hint.textContent='กำลังสร้าง QR Code…';
+    try{
+      const response=await fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({...current,action:'invite'}),signal:AbortSignal.timeout(8000)});
+      const {rows,url,error}=await response.json();
+      if(session!==current || $('invite').hidden || state.code!==code)return;
+      if(!response.ok){hint.textContent=error;return}
+      const ctx=canvas.getContext('2d'), scale=12;
+      canvas.width=canvas.height=(rows.length+8)*scale;
+      ctx.fillStyle='#fff';
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.fillStyle='#000';
+      rows.forEach((row,y)=>[...row].forEach((cell,x)=>{
+        if(cell==='1')ctx.fillRect((x+4)*scale,(y+4)*scale,scale,scale);
+      }));
+      canvas.hidden=copy.hidden=false;
+      hint.textContent=new URL(url).hostname!==location.hostname?'ให้เพื่อนเชื่อมต่อ Wi-Fi เดียวกัน':'สแกนแล้วใส่ชื่อของคุณ';
+      copy.textContent='คัดลอกลิงก์ห้อง';
+      copy.onclick=async()=>{
+        try{await navigator.clipboard.writeText(url);copy.textContent='คัดลอกแล้ว'}
+        catch{prompt('คัดลอกลิงก์เข้าห้อง',url)}
+      };
+    }catch{if(session===current)hint.textContent='สร้าง QR Code ไม่สำเร็จ ใช้รหัสห้องด้านบนได้เลย'}
+  }
   function cover(){
     visible=false;
     $('private').hidden=true;
@@ -22,6 +50,12 @@
     $('roomTitle').textContent=games[s.mode].title;
     $('members').textContent=s.names.map((n,i)=>n+(i===s.you?' (คุณ)':'')+(i===0?' ♛':'')).join('　·　');
     const waiting=s.phase==='waiting',playing=s.phase==='playing';
+    const showQR=waiting && s.you===0;
+    if(showQR && $('invite').hidden){
+      $('invite').hidden=false;
+      showInvite(s.code);
+    }
+    $('invite').hidden=!showQR;
     $('roomStatus').textContent=waiting?'ส่งรหัสให้เพื่อนเข้าห้อง · '+s.names.length+'/12 คน':
       playing?(s.turn===s.you?'ถึงตาคุณแล้ว':'รอ '+s.names[s.turn]+' จั่วไพ่')+' · เหลือ '+s.leftCount+' ใบ':'จบรอบแล้ว';
     $('begin').hidden=playing||s.you!==0;
@@ -34,6 +68,9 @@
   }
   function exit(){
     session=state=null;
+    $('invite').hidden=true;
+    $('create').hidden=$('entryOr').hidden=false;
+    $('joinCode').value='';
     try{sessionStorage.removeItem(key)}catch{}
     cover();
     $('online').hidden=true;
@@ -100,6 +137,13 @@
   document.addEventListener('visibilitychange',()=>{if(document.hidden)cover();else if(session)send('state')});
   addEventListener('pagehide',cover);
   try{session=JSON.parse(sessionStorage.getItem(key))}catch{}
+  const inviteCode=/^#join=([A-F0-9]{8})$/i.exec(location.hash)?.[1].toUpperCase();
+  if(inviteCode && !session){
+    $('openOnline').click();
+    $('joinCode').value=inviteCode;
+    $('create').hidden=$('entryOr').hidden=true;
+    history.replaceState(null,'',location.pathname);
+  }
   if(session){
     $('home').hidden=true;
     $('online').hidden=false;

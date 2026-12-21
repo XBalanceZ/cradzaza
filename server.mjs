@@ -3,6 +3,25 @@ import {randomBytes,randomInt} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 
+import {networkInterfaces} from 'node:os';
+import QRCode from './vendor/QRCode/index.js';
+
+function invitation(code,origin){
+  const url=new URL('/',origin);
+  requireThat(['https:','http:'].includes(url.protocol),'ที่อยู่เว็บไม่ถูกต้อง');
+  if(['localhost','127.0.0.1','[::1]','0.0.0.0'].includes(url.hostname)){
+    const lan=Object.values(networkInterfaces()).flat().find(n=>!n.internal && n.family==='IPv4' &&
+      /^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(n.address));
+    requireThat(lan,'เชื่อมต่อ Wi-Fi แล้วลองอีกครั้ง');
+    url.hostname=lan.address;
+  }
+  url.hash='join='+code;
+  const qr=new QRCode(0,0); // automatic version, medium error correction
+  qr.addData(url.href);
+  qr.make();
+  return {url:url.href,rows:qr.modules.map(row=>row.map(Number).join(''))};
+}
+
 import party from './games/party.js';
 import choice from './games/choice.js';
 
@@ -22,7 +41,7 @@ setInterval(()=>{
 function requireThat(ok,message,status=400){
   if(!ok) throw Object.assign(new Error(message),{status});
 }
-function play({action,code,token,name,mode,version}){
+function play({action,code,token,name,mode,version},origin){
   let r=rooms.get(code), issued;
   if(action==='create'||action==='join'){
     requireThat(typeof name==='string' && name.trim() && name.length<=20,'กรอกชื่อ 1–20 ตัวอักษร');
@@ -45,6 +64,10 @@ function play({action,code,token,name,mode,version}){
   requireThat(i>=0,'ห้องหมดอายุหรือไม่มีสิทธิ์เข้าห้อง',403);
   const me=r.members[i];
   r.active=Date.now();
+  if(action==='invite'){
+    requireThat(i===0 && r.phase==='waiting','เฉพาะเจ้าของห้องก่อนเริ่มเกม',403);
+    return invitation(code,origin);
+  }
   if(action==='leave'){
     r.members.splice(i,1);
     if(!r.members.length) rooms.delete(code);
@@ -95,7 +118,7 @@ export async function handle(req,res){
       data+=chunk;
       requireThat(data.length<=2048,'ข้อมูลยาวเกินไป',413);
     }
-    res.end(JSON.stringify(play(JSON.parse(data))));
+    res.end(JSON.stringify(play(JSON.parse(data),req.headers.origin)));
   }catch(e){
     res.statusCode=e.status||400;
     res.end(JSON.stringify({error:e.status?e.message:'ข้อมูลไม่ถูกต้อง'}));

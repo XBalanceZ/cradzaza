@@ -22,12 +22,18 @@
 <h1>เล่นออนไลน์</h1><p>ใช้เครื่องใครเครื่องมัน แต่ละคนเห็นเฉพาะไพ่ตัวเอง</p>
 <input id="nickname" placeholder="ชื่อของคุณ" maxlength="20" aria-label="ชื่อของคุณ">
 <button class="main" id="create">สร้างห้อง</button>
-<span>หรือเข้าห้องของเพื่อน</span>
+<span id="entryOr">หรือเข้าห้องของเพื่อน</span>
 <input id="joinCode" aria-label="รหัสห้อง" placeholder="รหัสห้อง 8 ตัว" maxlength="8" autocomplete="off">
 <button id="join">เข้าห้อง</button><button id="backHome">‹ เลือกเกม</button>
 </section>
 <section id="table" hidden>
 <h1 id="roomTitle"></h1><span>รหัสห้อง</span><b id="roomCode"></b>
+<section id="invite" hidden>
+<strong>สแกนเพื่อเข้าห้อง</strong>
+<canvas id="qr" role="img" aria-label="QR Code สำหรับเข้าห้อง" hidden></canvas>
+<small id="inviteHint"></small>
+<button id="copyInvite" hidden>คัดลอกลิงก์ห้อง</button>
+</section>
 <p id="members"></p><strong id="roomStatus" aria-live="polite"></strong>
 <button id="begin" hidden class="main">เริ่มเกม</button>
 <div id="mine" hidden><div id="cover"><div class="back"></div></div>
