@@ -179,7 +179,7 @@
     $('spyBack').hidden=true;
     $('spyPeek').setAttribute('aria-pressed','true');
     body.hidden=false;
-    if(spy && ['asking','answering'].includes(state.stage)){
+    if(spy && ['asking','answering','finalNomination'].includes(state.stage)){
       const guesses=document.createElement('details'),label=document.createElement('summary');
       label.textContent='ทายสถานที่';
       guesses.append(label);
@@ -281,7 +281,7 @@
     $('table').classList.toggle('preview',preview);
     $('spyStartTimer').hidden=!host||!preview;
     $('spyClock').hidden=!host||!playing||preview;
-    $('table').classList.toggle('voting',!!s.vote);
+    $('table').classList.toggle('deciding',!!s.vote||s.stage==='finalNomination');
     updateClock();
     $('spyRound').textContent=s.phase==='waiting'?'ห้องรอ':'รอบที่ '+s.roundId;
     $('spyCount').textContent=(playing?'กำลังเล่น ':'พร้อมเล่น ')+count+' คน · รอรอบหน้า '+(s.players.length-count)+' คน';
@@ -299,8 +299,8 @@
       cue=names.get(s.vote.accuserId)+' เปิดโหวตจับ '+names.get(s.vote.targetId);
       detail='ตอบแล้ว '+s.vote.castCount+' / '+s.vote.eligibleCount+' · ต้องเห็นด้วยทุกเสียง';
     }else if(s.stage==='finalNomination'){
-      cue=names.get(s.nomineeTurnId)+' เสนอชื่อหรือข้าม';
-      detail='โหวตรอบสุดท้าย';
+      cue='หมดเวลาแล้ว เปิดให้โหวตหรือทายสถานที่';
+      detail='ตา '+names.get(s.nomineeTurnId)+' เสนอชื่อหรือข้าม · สายลับทายได้จากไพ่บนมือถือ';
     }else if(playing){
       cue='ถามตอบกันในวง';
       detail='';
@@ -396,7 +396,7 @@
   }
   $('logOpen').onclick=()=>{fillLog();$('roundLog').showModal()};
   $('roomRules').onclick=()=>{
-    if(state?.mode==='spy')modal('<h2>เกมตายสปายฟอล</h2><p>พลเรือนรู้สถานที่ สายลับต้องเนียน ถามตอบกันเองในวงได้เลย</p><p>กล่าวหาได้คนละครั้ง ต้องเห็นด้วยทุกคนยกเว้นผู้ถูกกล่าวหาภายใน 30 วินาที สายลับทายสถานที่ได้ครั้งเดียวระหว่างถามตอบ</p><p>หมดเวลาให้เสนอชื่อหรือข้ามคนละ 20 วินาที จับถูกพลเรือนได้ 1 แต้ม ผู้กล่าวหาได้ 2 แทน สายลับทายผิดพลเรือนได้คนละ 1 ทายถูกหรือจับผิดคนสายลับได้ 4 รอดจนจบได้ 2</p>');
+    if(state?.mode==='spy')modal('<h2>เกมตายสปายฟอล</h2><p>พลเรือนรู้สถานที่ สายลับต้องเนียน ถามตอบกันเองในวงได้เลย</p><p>กล่าวหาได้คนละครั้ง ต้องเห็นด้วยทุกคนยกเว้นผู้ถูกกล่าวหาภายใน 30 วินาที สายลับทายสถานที่ได้ครั้งเดียวระหว่างถามตอบหรือช่วงเสนอชื่อสุดท้าย ก่อนเปิดลงคะแนน</p><p>หมดเวลาให้เสนอชื่อหรือข้ามคนละ 20 วินาที จับถูกพลเรือนได้ 1 แต้ม ผู้กล่าวหาได้ 2 แทน สายลับทายผิดพลเรือนได้คนละ 1 ทายถูกหรือจับผิดคนสายลับได้ 4 รอดจนจบได้ 2</p>');
     else if(state)modal(games[state.mode].rules);
   };
   $('spyStartTimer').onclick=()=>send('spyStartTimer');

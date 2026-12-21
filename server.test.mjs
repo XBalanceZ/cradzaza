@@ -227,12 +227,24 @@ test('failed vote restores the answer and remaining time, final turn has its own
   g.setTime(491000);
   assert.equal(g.state('p1').private.canAccuse,true);
   assert.throws(()=>g.send('p2','spySkip'),{status:403});
-  assert.throws(()=>g.send('p1','spyGuess',{locationId:'cafe'}),{status:403});
+  assert.throws(()=>g.send('p2','spyGuess',{locationId:'cafe'}),{status:403});
   g.send('p1','spyAccuse',{targetId:'p2'});
   g.send('p3','spyVote',{agree:true});
   const [result]=g.state(-1).history;
   assert.equal(result.reason,'wrongAccusation');
   assert.deepEqual(result.points,{p1:4,p2:0,p3:0});
+});
+
+test('spy can guess during another final nomination before a vote starts',()=>{
+  for(const locationId of ['night-market','cafe']){
+    const g=playingSpy();
+    g.setTime(501000);
+    assert.equal(g.state(-1).nomineeTurnId,'p2');
+    const accuse=g.request('spyAccuse',{targetId:'p1'});
+    g.send('p1','spyGuess',{locationId});
+    assert.throws(()=>g.command('p2',accuse),{status:409});
+    assert.equal(g.state(-1).history[0].reason,locationId==='cafe'?'wrongGuess':'correctGuess');
+  }
 });
 
 test('vote deadline beats late ballot, final skips and missed polls award survival once',()=>{

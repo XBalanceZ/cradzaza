@@ -163,7 +163,7 @@ export function createSpyEngine({code,now=Date.now,pick=randomInt}={}){
         if(round.vote.ballots.size===round.roles.size-1) resolveVote(time);
         break;
       case 'spyGuess':
-        check(discussing() && actor===round.spyId);
+        check((discussing() || round?.stage==='finalNomination') && actor===round.spyId);
         check(spy.locations.some(location=>location.id===request.locationId),400);
         finish(request.locationId===round.locationId?'correctGuess':'wrongGuess');
         break;

@@ -26,7 +26,7 @@ phase/stage เริ่ม waiting/null ระหว่างเล่น phase
 | spyAnswer | answererId ยืนยันแล้วเป็นผู้ถามใหม่ ตั้ง blockedId เป็นผู้ถามเก่า ล้าง answererId กลับ asking โดยคงเวลา |
 | spyAccuse(targetId) | ช่วง asking/answering ใครในรอบก็กล่าวหาคนอื่นได้ครั้งเดียว เก็บเวลาเหลือและคิว เข้า voting หรือใช้ตอน finalNomination ตามคิวแยกจากสิทธิ์ปกติ |
 | spyVote(agree) | true เห็นด้วย, false ไม่เห็นด้วย, null งดออกเสียง ต้องส่งค่าเสมอ ตอบได้ครั้งเดียวใน 30 วินาที ทุกคำตอบรวมใน castCount แต่ต้องเป็น true ครบทุกเสียงจึงผ่าน |
-| spyGuess(locationId) | สายลับช่วง asking/answering เลือกจากรายการได้ครั้งเดียวแล้วเฉลยทันที |
+| spyGuess(locationId) | สายลับช่วง asking/answering/finalNomination เลือกจากรายการได้ครั้งเดียวแล้วเฉลยทันที ไม่จำกัดคิวเสนอชื่อ |
 | spySkip | เฉพาะ nomineeTurnId ใน finalNomination เลื่อนไปคนต่อไป |
 | spyCancel | จอกลางยืนยันยกเลิกระหว่าง playing กลับ waiting ล้างข้อมูลรอบ ไม่เพิ่มคะแนนหรือประวัติ |
 
