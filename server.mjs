@@ -25,14 +25,21 @@ function invitation(code,origin){
 
 import party from './games/party.js';
 import choice from './games/choice.js';
+import spy from './games/spy.js';
+import {createSpyEngine} from './spy-engine.mjs';
 
-const games={party,choice};
+const games={party,choice,spy};
 const assets=new Map();
 for(const file of ['index.html','styles.css','app.js','online.js','card-back.jpg',...Object.keys(games).map(id=>'games/'+id+'.js')]){
   const type={js:'text/javascript',css:'text/css',html:'text/html',jpg:'image/jpeg'}[file.split('.').pop()];
   assets.set('/'+file,{type,body:readFileSync(new URL(file,import.meta.url))});
 }
 assets.set('/',assets.get('/index.html'));
+const spyImages=spy.locations.flatMap(location=>location.jobs.map(job=>job.id));
+for(const id of [...spyImages,'spy','card-back']){
+  const file='output/imagegen/spyfall/cropped/'+id+'.png';
+  assets.set('/'+file,{type:'image/png',body:readFileSync(new URL(file,import.meta.url))});
+}
 const rooms=new Map();
 const ttl=2*60*60*1000;
 setInterval(()=>{
@@ -51,7 +58,8 @@ function refill(r){
     }
   }
 }
-function play({action,code,token,name,mode,version,display},origin){
+function play(request,origin){
+  let {action,code,token,name,mode,version,display}=request;
   let r=rooms.get(code), issued;
   if(action==='create'||action==='join'){
     const makeScreen=action==='create' && display===true;
@@ -63,14 +71,18 @@ function play({action,code,token,name,mode,version,display},origin){
     if(action==='create'){
       requireThat(rooms.size<1000,'ห้องเต็มแล้ว');
       requireThat(typeof mode==='string' && Object.hasOwn(games,mode),'เลือกเกมก่อน');
+      requireThat(mode!=='spy'||makeScreen,'เกมนี้ต้องสร้างจากจอกลาง');
       do code=randomBytes(4).toString('hex').toUpperCase();while(rooms.has(code));
-      r={mode,phase:'waiting',members:[],turn:0,version:0,deck:[],history:[]};
+      r=mode==='spy' ? {mode,members:[],engine:createSpyEngine({code})}
+        : {mode,phase:'waiting',members:[],turn:0,version:0,deck:[],history:[]};
       rooms.set(code,r);
+    }else{
+      requireThat(r && (r.screenToken || r.phase==='waiting'),'ไม่พบห้องหรือเกมเริ่มแล้ว');
     }
-    requireThat(r && (r.screenToken || r.phase==='waiting'),'ไม่พบห้องหรือเกมเริ่มแล้ว');
     requireThat(!r.members.some(m=>m.name===name),'ชื่อนี้ถูกใช้แล้ว');
     issued=token=randomBytes(32).toString('hex');
     if(makeScreen)r.screenToken=token;
+    else if(r.engine)r.members.push({token,name,id:r.engine.join(name)});
     else {
       r.members.push({token,name,hand:[]});
       if(r.phase==='playing'){
@@ -80,7 +92,7 @@ function play({action,code,token,name,mode,version,display},origin){
         refill(r);
       }
     }
-    r.version++;
+    if(!r.engine)r.version++;
   }
   const i=r?.members.findIndex(m=>m.token===token)??-1;
   const screen=!!r?.screenToken && token===r.screenToken;
@@ -88,6 +100,25 @@ function play({action,code,token,name,mode,version,display},origin){
   requireThat(screen||i>=0,'ห้องหมดอายุหรือไม่มีสิทธิ์เข้าห้อง',403);
   const me=r.members[i];
   r.active=Date.now();
+  if(r.engine){
+    // Resolve identity only from the authenticated room, never from request.you.
+    const actor=screen?-1:me.id;
+    if(action==='invite'){
+      requireThat(screen,'เฉพาะจอกลาง',403);
+      r.engine.state(actor);
+      return invitation(code,origin);
+    }
+    if(action==='leave'){
+      if(screen)rooms.delete(code);
+      else {
+        r.engine.leave(actor);
+        r.members.splice(i,1);
+      }
+      return {left:true};
+    }
+    if(!['create','join','state'].includes(action))r.engine.command(actor,request);
+    return {...r.engine.state(actor),token:issued};
+  }
   if(action==='invite'){
     requireThat(host && (screen || r.phase==='waiting'),'เฉพาะเจ้าของห้องที่เปิดรับผู้เล่น',403);
     return invitation(code,origin);

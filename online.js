@@ -32,6 +32,7 @@
     }catch{if(session===current)hint.textContent='สร้าง QR Code ไม่สำเร็จ ใช้รหัสห้องด้านบนได้เลย'}
   }
   function cover(){
+    hideRole();
     visible=false;
     $('private').hidden=true;
     $('private').replaceChildren();
@@ -113,9 +114,210 @@
     $('pass').textContent=!s.leftCount?'จบรอบ':s.names.length===1?'ใบถัดไป →':'ส่งคิวให้ '+s.names[(s.turn+1)%s.names.length]+' →';
     $('roomTitle').textContent=games[s.mode].title+'　·　เหลือ '+s.leftCount+' ใบ';
   }
+  let clockEnd=0;
+  const names=new Map();
+  const reasons={caught:'จับสายลับได้',wrongAccusation:'จับผิดคน',correctGuess:'สายลับทายถูก',
+    wrongGuess:'สายลับทายผิด',survived:'สายลับรอดจากการโหวต'};
+  function resultText(s,result){
+    const place=s.locations.find(l=>l.id===result.locationId);
+    return reasons[result.reason]+' · สายลับ '+(names.get(result.spyId)??result.spyId)+' · '+place.name;
+  }
+  function updateClock(){
+    if(state?.mode!=='spy'||state.you!==-1||!state.deadline)return;
+    const seconds=Math.max(0,Math.ceil((clockEnd-performance.now())/1000));
+    const text=[Math.floor(seconds/60),seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
+    if($('spyClock').textContent!==text)$('spyClock').textContent=text;
+  }
+  setInterval(updateClock,250);
+  let flipAnimation=null;
+  function hideRole(){
+    flipAnimation?.cancel();
+    flipAnimation=null;
+    $('spyPeek').setAttribute('aria-pressed','false');
+    $('spyBack').hidden=false;
+    $('spySecretBody').hidden=true;
+    $('spySecretBody').replaceChildren();
+    $('spyGuessOptions').replaceChildren();
+  }
+  $('spyMenuOpen').onclick=()=>{
+    hideRole();
+    $('spyMenu').showModal();
+    $('spyMenu').scrollTop=0;
+  };
+  for(const [id,target] of Object.entries({spyRulesMenu:'roomRules',spyHistoryMenu:'logOpen',spyExitMenu:'depart'})){
+    $(id).onclick=()=>{
+      $('spyMenu').close();
+      $(target).click();
+    };
+  }
+  addEventListener('blur',hideRole);
+
+  function actionButton(label,run){
+    const button=document.createElement('button');
+    button.textContent=label;
+    button.onclick=run;
+    return button;
+  }
+  function swapRole(){
+    if(!$('spySecretBody').hidden)return hideRole();
+    const role=state?.private;
+    if(!role || document.hidden)return;
+    const spy=role.role==='spy';
+    const title=document.createElement('strong');
+    title.id='spyRole';
+    title.textContent=spy?'คุณคือสายลับ':'พลเรือน · '+role.job;
+    const art=document.createElement('img');
+    art.src='output/imagegen/spyfall/cropped/'+(spy?'spy':role.jobId)+'.png';
+    art.alt='';
+    const detail=document.createElement('span');
+    detail.textContent=spy?'ฟังคำตอบให้ดี คุณทายสถานที่ได้ครั้งเดียว':
+      'สถานที่ · '+state.locations.find(l=>l.id===role.locationId).name;
+    const body=$('spySecretBody');
+    const caption=document.createElement('span');
+    caption.append(title,document.createElement('br'),detail);
+    body.replaceChildren(art,caption);
+    $('spyBack').hidden=true;
+    $('spyPeek').setAttribute('aria-pressed','true');
+    body.hidden=false;
+    if(spy && ['asking','answering'].includes(state.stage)){
+      const guesses=document.createElement('details'),label=document.createElement('summary');
+      label.textContent='ทายสถานที่';
+      guesses.append(label);
+      for(const place of state.locations){
+        guesses.append(actionButton(place.name,()=>{
+          hideRole();
+          if(confirm('ทายว่า “'+place.name+'” และจบรอบทันที?'))send('spyGuess',false,{locationId:place.id});
+        }));
+      }
+      $('spyGuessOptions').append(guesses);
+    }
+  }
+  $('spyPeek').onclick=async()=>{
+    const card=$('spyPeek');
+    if(flipAnimation)return hideRole();
+    if(!card.animate || matchMedia('(prefers-reduced-motion: reduce)').matches)return swapRole();
+    const direction=$('spySecretBody').hidden?1:-1;
+    const turn=angle=>'perspective(1000px) rotateY('+angle+'deg)';
+    const out=card.animate({transform:[turn(0),turn(direction*90)]},
+      {duration:150,easing:'ease-in',fill:'forwards'});
+    flipAnimation=out;
+    // A blur, menu or state update must never reveal the role later.
+    await out.finished.catch(()=>{});
+    if(flipAnimation!==out)return;
+    out.cancel();
+    flipAnimation=null;
+    swapRole();
+    const incoming=card.animate({transform:[turn(-direction*90),turn(0)]},
+      {duration:190,easing:'ease-out'});
+    flipAnimation=incoming;
+    await incoming.finished.catch(()=>{});
+    if(flipAnimation===incoming)flipAnimation=null;
+  };
+
+  function renderPhone(s){
+    hideRole();
+    const panel=$('spyPhone'),actions=$('spyActions');
+    actions.replaceChildren();
+    panel.hidden=!s.private;
+    if(!s.private)$('spyRetry').textContent='';
+    if(!s.private)return;
+    const role=s.private;
+    const others=s.players.filter(p=>p.active && p.id!==s.you);
+    if(role.canAccuse){
+      const group=document.createElement('details'),heading=document.createElement('summary');
+      heading.textContent='กล่าวหาสายลับ';
+      group.open=s.stage==='finalNomination';
+      group.append(heading);
+      for(const player of others){
+        group.append(actionButton(player.name,()=>{
+          if(confirm('กล่าวหา '+player.name+' และเปิดโหวต?'))send('spyAccuse',false,{targetId:player.id});
+        }));
+      }
+      actions.append(group);
+    }
+    if(s.stage==='finalNomination' && s.nomineeTurnId===s.you)
+      actions.append(actionButton('ข้ามการเสนอชื่อ',()=>send('spySkip')));
+    if(role.canVote){
+      for(const [label,agree] of [['เห็นด้วย',true],['ไม่เห็นด้วย',false],['งดออกเสียง',null]]){
+        actions.append(actionButton(label,()=>send('spyVote',false,{agree})));
+      }
+    }else if(s.vote){
+      actions.textContent=s.vote.targetId===s.you?'คุณถูกกล่าวหา จึงไม่มีสิทธิ์ลงเสียง':'ตอบแล้ว · รอผลโหวต';
+    }
+  }
+  function renderSpy(s){
+    const host=s.you===-1, playing=s.phase==='playing', end=s.phase==='finished';
+    const count=s.players.filter(p=>!playing||p.active).length;
+    for(const p of s.players)names.set(p.id,p.name);
+    $('table').className='spyTable'+(playing?' inRound':'');
+    $('table').classList.toggle('phone',!host);
+    $('spyMenuOpen').hidden=false;
+    $('spyExitMenu').textContent=host?'ปิดห้อง':'ออกจากห้อง';
+    $('spyHistoryMenu').hidden=!host;
+    if(host && playing){
+      if($('invite').parentNode!==$('spyInviteSlot'))$('spyInviteSlot').append($('invite'));
+    }else if($('invite').parentNode!==$('table'))$('table').insertBefore($('invite'),$('members'));
+    renderPhone(s);
+    for(const id of ['stageLive','mine','take','members','playerCount','roomStatus','codeLabel'])$(id).hidden=true;
+    $('spyBoard').hidden=false;
+    $('depart').textContent=host?'ปิดห้อง':'ออกจากห้อง';
+    $('roomRules').hidden=false;
+    $('roomCode').textContent='ห้อง '+s.code;
+    if(host && $('invite').hidden){
+      $('invite').hidden=false;
+      showInvite(s.code);
+    }
+    $('logOpen').hidden=!host;
+    $('logOpen').textContent='ประวัติ · '+s.history.length;
+    $('logOpen').setAttribute('aria-label','ประวัติรอบ');
+    if($('roundLog').open)fillLog();
+    $('begin').hidden=!host||playing;
+    $('begin').disabled=count<3;
+    $('begin').textContent=count<3?'รออีก '+(3-count)+' คน':end?'เล่นอีกรอบ':'เริ่มเกม';
+    $('spyControls').hidden=!host;
+    $('spyCancel').hidden=!host||!playing;
+    $('spyDuration').hidden=playing;
+    $('spyClock').hidden=!host||!playing;
+    $('table').classList.toggle('voting',!!s.vote);
+    updateClock();
+    $('spyRound').textContent=s.phase==='waiting'?'ห้องรอ':'รอบที่ '+s.roundId;
+    $('spyCount').textContent=(playing?'กำลังเล่น ':'พร้อมเล่น ')+count+' คน · รอรอบหน้า '+(s.players.length-count)+' คน';
+    const result=end?s.history.at(-1):null;
+    $('spyArt').src='output/imagegen/spyfall/cropped/'+(end?'spy':'card-back')+'.png';
+    let cue=host?'สแกน QR เข้าห้อง':'เข้าห้องแล้ว';
+    let detail=host?'ใช้มือถือคนละเครื่อง · อย่างน้อย 3 คน':'รอจอกลางเริ่มเกม';
+    if(result){
+      cue=result.winner==='spy'?'สายลับชนะ':'พลเรือนชนะ';
+      detail=resultText(s,result);
+    }else if(s.vote){
+      cue=names.get(s.vote.accuserId)+' เปิดโหวตจับ '+names.get(s.vote.targetId);
+      detail='ตอบแล้ว '+s.vote.castCount+' / '+s.vote.eligibleCount+' · ต้องเห็นด้วยทุกเสียง';
+    }else if(s.stage==='finalNomination'){
+      cue=names.get(s.nomineeTurnId)+' เสนอชื่อหรือข้าม';
+      detail='โหวตรอบสุดท้าย';
+    }else if(playing){
+      cue='ถามตอบกันในวง';
+      detail='';
+    }
+    $('spyCue').textContent=cue;
+    if(!host && playing && !s.private){
+      $('spyCue').textContent='รอรอบถัดไป';
+      detail='คุณเข้ากลางรอบ จะได้รับบทบาทเมื่อเริ่มรอบใหม่';
+    }
+    $('spyDetail').textContent=detail;
+    $('spyScores').replaceChildren(...[...s.players].sort((a,b)=>b.score-a.score).map(p=>{
+      const li=document.createElement('li'),score=document.createElement('b');
+      const gain=result?.points[p.id];
+      score.textContent=(gain?'+'+gain+' · ':'')+p.score+' แต้ม';
+      li.append(p.name+(p.id===s.you?' (คุณ)':'')+(playing&&!p.active?' (รอ)':''),score);
+      return li;
+    }));
+    $('spyPlaces').querySelector('p').textContent=s.locations.map(l=>l.name).join(' · ');
+  }
   function render(s){
+    if(s.mode==='spy')clockEnd=performance.now()+s.deadline-s.serverNow;
     if(state?.version===s.version && state.code===s.code)return;
-    if(!state || state.hand.length!==s.hand.length)cover();
+    if(s.mode!=='spy' && (!state || state.hand.length!==s.hand.length))cover();
     const previous=state;
     state=s;
     $('home').hidden=true;
@@ -124,6 +326,7 @@
     $('table').hidden=false;
     $('roomCode').textContent=s.code;
     $('roomTitle').textContent=games[s.mode].title;
+    if(s.mode==='spy')return renderSpy(s);
     $('members').textContent=s.names.map((n,i)=>n+(i===s.you?' (คุณ)':'')+(i===0&&!s.display?' ♛':'')).join('　·　');
     const waiting=s.phase==='waiting',playing=s.phase==='playing';
     $('table').classList.toggle('started',!waiting);
@@ -154,6 +357,20 @@
     $('personal').textContent='ไพ่ของฉัน · '+s.hand.length+' ใบ';
   }
   function fillLog(){
+    if(state.mode==='spy'){
+      $('logTitle').textContent='ประวัติรอบ';
+      const list=$('logCards');
+      list.replaceChildren();
+      if(!state.history.length)list.textContent='ยังไม่มีรอบที่จบแล้ว';
+      for(const result of state.history){
+        const row=document.createElement('li');
+        row.textContent='รอบ '+result.roundId+' · '+resultText(state,result);
+        row.append(document.createElement('br'),Object.entries(result.points)
+          .map(([id,n])=>(names.get(id)??id)+' +'+n).join(' · '));
+        list.prepend(row);
+      }
+      return;
+    }
     const entries=state.history??state.hand.map(id=>({id,name:state.names[state.you]}));
     $('logTitle').textContent=state.you===-1?'ประวัติไพ่ทั้งวง':'ประวัติไพ่ของฉัน';
     const list=$('logCards');
@@ -169,9 +386,28 @@
     });
   }
   $('logOpen').onclick=()=>{fillLog();$('roundLog').showModal()};
-  $('roomRules').onclick=()=>{if(state)modal(games[state.mode].rules)};
+  $('roomRules').onclick=()=>{
+    if(state?.mode==='spy')modal('<h2>เกมตายสปายฟอล</h2><p>พลเรือนรู้สถานที่ สายลับต้องเนียน ถามตอบกันเองในวงได้เลย</p><p>กล่าวหาได้คนละครั้ง ต้องเห็นด้วยทุกคนยกเว้นผู้ถูกกล่าวหาภายใน 30 วินาที สายลับทายสถานที่ได้ครั้งเดียวระหว่างถามตอบ</p><p>หมดเวลาให้เสนอชื่อหรือข้ามคนละ 20 วินาที จับถูกพลเรือนได้ 1 แต้ม ผู้กล่าวหาได้ 2 แทน สายลับทายผิดพลเรือนได้คนละ 1 ทายถูกหรือจับผิดคนสายลับได้ 4 รอดจนจบได้ 2</p>');
+    else if(state)modal(games[state.mode].rules);
+  };
+  $('spyCancel').onclick=()=>{
+    if(confirm('ยกเลิกรอบนี้โดยไม่คิดคะแนน?')){
+      $('spyMenu').close();
+      send('spyCancel');
+    }
+  };
   $('roundLog').onclose=()=>$('logCards').replaceChildren();
   function exit(){
+    if(state?.mode==='spy'){
+      $('spyMenu').close();
+      $('spyMenuOpen').hidden=true;
+      $('table').insertBefore($('invite'),$('members'));
+      names.clear();
+      $('table').className='';
+      $('spyBoard').hidden=true;
+      $('spyMinutes').value='8';
+      for(const id of ['members','roomStatus','codeLabel'])$(id).hidden=false;
+    }
     if($('roundLog').open)$('roundLog').close();
     stopEffect();
     session=state=null;
@@ -185,9 +421,10 @@
     $('home').hidden=false;
     message.textContent='';
   }
-  async function send(action,display=false){
+  async function send(action,display=false,fields={}){
+    if(action!=='state')$('spyRetry').textContent='';
     if(busy){
-      if(busy==='state' && action!=='state')queued={action,version:state?.version};
+      if(busy==='state' && action!=='state' && !queued)queued={action,version:state?.version,display,fields};
       return;
     }
     if(location.protocol==='file:'){
@@ -197,12 +434,20 @@
     busy=action;
     try{
       const payload=session?{...session,version:state?.version}:{mode,display,name:$('nickname').value,code:$('joinCode').value.trim().toUpperCase()};
+      if(state?.mode==='spy'){
+        payload.roundId=state.roundId;
+        if(action==='start')payload.durationMinutes=Number($('spyMinutes').value);
+      }
       const response=await fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({...payload,action}),signal:AbortSignal.timeout(8000)});
+        body:JSON.stringify({...payload,...fields,action}),signal:AbortSignal.timeout(8000)});
       const result=await response.json();
       if(!response.ok){
         if(response.status===403 && ['state','leave'].includes(action)){
           exit();alert(result.error);return;
+        }
+        if(response.status===409 && state?.mode==='spy'){
+          $('spyRetry').textContent='สถานะห้องเปลี่ยน คำสั่งยังไม่สำเร็จ กรุณาตรวจคิวแล้วลองใหม่';
+          queued={action:'state',version:state.version};
         }
         message.textContent=result.error;
         return;
@@ -220,7 +465,9 @@
       busy=false;
       const pending=queued;
       queued=null;
-      if(pending && session && pending.version===state?.version)send(pending.action);
+      if(pending && session && pending.version===state?.version)send(pending.action,pending.display,pending.fields);
+      else if(pending && state?.mode==='spy' && state.private)
+        $('spyRetry').textContent='สถานะห้องเปลี่ยน คำสั่งยังไม่สำเร็จ กรุณาตรวจคิวแล้วลองใหม่';
     }
   }
   $('screenHost').onclick=()=>{
@@ -239,7 +486,11 @@
   $('backHome').onclick=()=>{if(!busy)exit()};
   for(const [id,action] of Object.entries({join:'join',begin:'start',take:'draw'}))
     $(id).onclick=()=>send(action);
-  $('depart').onclick=()=>{if(confirm(state?.you===-1?'ปิดห้องสำหรับทุกคน?':'ออกจากห้องและทิ้งไพ่ของคุณ?'))send('leave')};
+  $('depart').onclick=()=>{
+    const prompt=state?.you===-1?'ปิดห้องสำหรับทุกคน?':state?.mode!=='spy'?'ออกจากห้องและทิ้งไพ่ของคุณ?':
+      state.private?'ออกจากห้องและยกเลิกรอบนี้สำหรับทุกคน?':'ออกจากห้อง?';
+    if(confirm(prompt))send('leave');
+  };
   $('peek').onclick=()=>{
     if(visible)return cover();
     const cards=games[state.mode].cards;

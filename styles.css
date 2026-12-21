@@ -166,3 +166,98 @@ li{margin:0 0 10px;padding:8px 12px;border-radius:10px;list-style:none;backgroun
   #roomTools button{padding:7px 6px}
   #online:has(.bigScreen.started){padding-bottom:145px}
 }
+@media(min-width:601px){
+  .lobby{width:min(100%,980px)}
+  .games{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+.games [data-game=spy]{background:#241521}
+.spyArt{background:#170f22 url("output/imagegen/spyfall/cropped/spy.png") center 39%/cover}
+#screenHost.main,.spyTable .main{background:linear-gradient(110deg,#9e1532,#e13542);color:white;box-shadow:0 6px 22px #bb183644;font-size:1rem}
+#online:has(.spyTable){background:radial-gradient(ellipse at top left,#471628,transparent 60%),#0d0c16}
+body:has(.spyTable) .snow{display:none}
+#online #table.spyTable{width:min(100%,1050px);gap:12px;grid-template-columns:minmax(0,1fr);align-items:center}
+#online .spyTable #roomTitle{color:#fff1db;text-shadow:none;line-height:1.25}
+.spyTable #roomCode{font-size:1.1rem}
+#online .spyTable #invite{background:#211620;border:1px solid #fece842e;border-radius:20px;padding:16px}
+.spyTable #qr{width:min(100%,300px,38dvh)}
+.spyTable.inRound #qr{width:min(100%,160px)}
+#spyBoard{display:grid;gap:12px;min-width:0}
+#spyFocus{display:flex;align-items:center;justify-content:center;gap:18px;background:linear-gradient(120deg,#351524,#191824);border:1px solid #ffb99538;padding:18px;border-radius:20px}
+#spyArt{width:22%;max-width:124px;border-radius:9px;transform:rotate(-4deg)}
+#spyFocus>div{min-width:0}
+#spyRound,#spyCount,#spyPlaces summary{color:#ffce87}
+#spyClock{font:bold clamp(42px,7vw,84px)/1.1 monospace;color:#ff6976}
+#spyCue{font-size:clamp(20px,3vw,34px);line-height:1.35;margin:6px 0}
+#spyDetail,#spyPlaces p{color:#e1cfd7}
+#spyMinutes{font:inherit;color:white;background:#361c2a;padding:6px 12px;border:1px solid #ffce8766;border-radius:10px}
+#spyScores{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:6px;max-height:24dvh;overflow:auto;padding:0}
+#spyScores li{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;padding:8px 12px;background:#ffffff0d;border-radius:10px}
+#spyScores b{color:#7de7d1;white-space:nowrap}
+#spyPlaces summary{cursor:pointer}
+#online #table.spyTable.phone{width:min(100%,520px);gap:8px}
+#online .phone #roomTitle{font-size:1.35rem}
+.phone #spyFocus{padding:12px;gap:12px}
+.phone #spyArt{width:18%}
+#spyPhone,#spyActions{display:grid;gap:10px}
+#spyActions:empty,#spyRetry:empty{display:none}
+#spyGuessOptions:empty{height:44px}
+#spyRetry{color:#ffce87}
+#spyPhone button,#spyPhone summary,#spyMenu button{
+  min-height:44px;font-size:1rem;overflow-wrap:anywhere;
+}
+#spyPhone summary{cursor:pointer;padding:10px;color:#ffe39d}
+#spyPhone details{background:#ffffff09;border-radius:16px}
+#spyPhone details button{margin:4px;max-width:calc(100% - 8px)}
+#spyPeek{width:min(100%,max(180px,75dvh - 234px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));aspect-ratio:3/4;justify-self:center;padding:0;overflow:hidden;border-radius:16px;border:1px solid #d49848;background:#100e17;box-shadow:0 10px 32px #0007}
+#spyPeek>span{display:grid;height:100%;position:relative;grid-template-rows:minmax(0,1fr) auto}
+#spyPeek img{width:100%;height:100%;object-fit:cover;min-height:0}
+#spyPeek>span>span{background:#140f1a;color:#ffe5af;padding:6px;font-size:clamp(.8rem,2dvh,1rem)}
+#spyBack>span{position:absolute;bottom:7%;justify-self:center;border-radius:10px}
+#spyPeek #spyBack{grid-template-rows:100%}
+#spyRole{color:white}
+.spyTable #roomTools>:not(#spyMenuOpen){display:none}
+#roomTools #spyMenuOpen{grid-column:3;justify-self:end;font-size:1.4rem;min-width:46px;min-height:46px}
+#spyMenu{background:#1c1321;border-color:#e9b868;text-align:center}
+#spyMenu form,#spyMenuTools{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+#spyMenuTools{margin-top:16px;justify-content:center}
+#spyMenu #spyScores{margin:16px 0;max-height:42dvh}
+#online #spyInviteSlot #invite{position:static;margin-top:12px}
+.spyTable.phone #spyArt,.spyTable.inRound :is(#roomTitle,#roomCode,#spyCount,#spyRound,#spyControls){display:none}
+.phone.inRound #spyFocus{padding:0;background:none;border:none}
+.phone.inRound #spyCue{margin:2px 0}
+#online #table.spyTable.phone.inRound{grid-template-columns:minmax(0,1fr)}
+.phone.inRound #spyPhone{width:min(100%,460px);justify-self:center;grid-template-columns:minmax(0,1fr)}
+.phone.inRound #spyActions{grid-template-columns:minmax(0,1fr)}
+@media(min-width:520px) and (max-height:500px){
+  #online:has(#table.phone.inRound){padding:12px max(64px,env(safe-area-inset-right),env(safe-area-inset-left))}
+  #online #table.spyTable.phone.inRound{width:min(100%,620px)}
+  .phone.inRound #spyBoard:has(#spyPhone:not([hidden])){
+    grid-template-columns:min(49%,68dvh) minmax(0,1fr);
+    grid-template-rows:1fr auto auto 1fr;
+    column-gap:18px;row-gap:6px;align-items:center;
+  }
+  .phone.inRound #spyPhone:not([hidden]){display:contents}
+  .phone.inRound #spyPeek{grid-column:1;grid-row:1/5;width:100%}
+  .phone.inRound #spyBoard:has(#spyPhone:not([hidden])) #spyFocus{grid-column:2;align-self:end}
+  .phone.inRound #spyActions{align-self:start}
+  .phone.inRound #spyPhone>:not(#spyPeek){grid-column:2}
+  .phone.inRound #spyCue{font-size:1.1rem}
+  .phone.inRound #spyDetail{font-size:.875rem}
+  .phone.inRound #spyActions{gap:6px}
+}
+#online:has(#table.spyTable.inRound:not(.phone)){padding-block:calc(62px + env(safe-area-inset-top,0px))}
+#online #table.spyTable.inRound:not(.phone){width:100%;grid-template-columns:minmax(0,1fr);gap:0}
+.spyTable.inRound:not(.phone) #spyArt,
+.spyTable.inRound:not(.phone,.voting) :is(#spyCue,#spyDetail){display:none}
+.spyTable.inRound:not(.phone) #spyFocus{padding:0;background:none;border:none}
+.spyTable.inRound:not(.phone) #spyClock{font-size:min(28vw,50dvh);white-space:nowrap;letter-spacing:-.06em;color:#ffe1aa;text-shadow:0 0 60px #ef34464d}
+.spyTable.inRound.voting:not(.phone) #spyFocus>div{display:flex;flex-direction:column;gap:1dvh}
+.spyTable.inRound.voting:not(.phone) #spyCue{order:-1;font-size:clamp(18px,min(5vw,6dvh),64px);margin:0}
+.spyTable.inRound.voting:not(.phone) #spyClock{font-size:min(24vw,30dvh);color:#ff7785}
+.spyTable.inRound.voting:not(.phone) #spyDetail{font-size:clamp(14px,3dvh,32px)}
+@media(min-width:680px){
+  /* Reserve a column only when the QR is on the board, not inside the menu. */
+  #online #table.spyTable:has(> #invite:not([hidden])){grid-template-columns:32% minmax(0,1fr);column-gap:24px}
+  .spyTable > #invite{grid-column:1;grid-row:1/5;position:sticky;top:78px;align-self:start}
+  .spyTable:has(> #invite:not([hidden])) > :is(#roomTitle,#roomCode,#spyBoard,#begin){grid-column:2}
+}

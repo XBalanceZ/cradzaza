@@ -2,6 +2,264 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Readable} from 'node:stream';
 import {handle,startHost} from './server.mjs';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import spy from './games/spy.js';
+import {createSpyEngine} from './spy-engine.mjs';
+
+function spyRoom(count=3,pick=()=>0){
+  let time=1000;
+  const engine=createSpyEngine({code:'123456',now:()=>time,pick});
+  const ids=Array.from({length:count},(_,i)=>engine.join('คน'+i));
+  function request(action,fields={}){
+    const {version,roundId}=engine.state(-1);
+    return {action,version,roundId,...fields};
+  }
+  return {...engine,ids,request,setTime:value=>{time=value}};
+}
+
+test('spy deals once, exhausts each job pool and isolates private snapshots',()=>{
+  const g=spyRoom(15,n=>n-1);
+  const start=g.request('start');
+  assert.throws(()=>g.command('p1',start),{status:403});
+  g.command(-1,start);
+  const screen=g.state(-1);
+  assert.equal(screen.askerId,'p15');
+  assert.equal(screen.deadline,481000);
+  assert.equal(screen.private,undefined);
+  assert.doesNotMatch(JSON.stringify(screen),/"(roles|jobs|jobId|spyId|locationId|token)"/);
+  const roles=g.ids.map(id=>g.state(id).private);
+  assert.deepEqual(roles.pop(),{role:'spy',canAccuse:true,canVote:false});
+  assert.ok(roles.every(r=>r.role==='civilian' && r.locationId==='office'));
+  assert.equal(new Set(roles.slice(0,4).map(r=>r.jobId)).size,4);
+  roles[0].jobId='changed';
+  assert.equal(g.state('p1').private.jobId,'office-4');
+  assert.throws(()=>g.state('unknown'),{status:403});
+});
+
+test('spy locks roster and checks turn, replay and immediate reversal',()=>{
+  const g=spyRoom();
+  g.command(-1,g.request('start'));
+  const late=g.join('คนใหม่');
+  assert.equal(g.state(late).private,undefined);
+  assert.equal(g.state(late).players.at(-1).active,false);
+  for(const targetId of ['p1',late,'missing']){
+    assert.throws(()=>g.command('p1',g.request('spyAsk',{targetId})),{status:403});
+  }
+  const ask=g.request('spyAsk',{targetId:'p2'});
+  for(const actor of [-1,late,'p3']) assert.throws(()=>g.command(actor,ask),{status:403});
+  g.command('p1',ask);
+  assert.throws(()=>g.command('p1',ask),{status:409});
+  const answer=g.request('spyAnswer');
+  assert.throws(()=>g.command('p3',answer),{status:403});
+  g.command('p2',answer);
+  assert.throws(()=>g.command('p2',g.request('spyAsk',{targetId:'p1'})),{status:403});
+  g.leave(late);
+  g.command('p2',g.request('spyAsk',{targetId:'p3'}));
+  assert.equal(g.state(-1).answererId,'p3');
+  assert.equal(g.state(-1).deadline,481000);
+});
+
+test('spy enforces minimum, cancellation and round identity',()=>{
+  const g=spyRoom(2);
+  assert.throws(()=>g.command(-1,g.request('start')),{status:400});
+  g.join('สาม');
+  assert.throws(()=>g.command(-1,g.request('start',{durationMinutes:9})),{status:400});
+  g.command(-1,g.request('start'));
+  const late=g.join('สี่');
+  assert.throws(()=>g.command(late,g.request('spyCancel')),{status:403});
+  g.command(-1,g.request('spyCancel'));
+  g.command(-1,g.request('start'));
+  assert.equal(g.state(late).private.role,'civilian');
+  assert.throws(()=>g.command(-1,g.request('spyCancel',{roundId:1})),{status:409});
+  g.leave('p2');
+  assert.equal(g.state(-1).phase,'waiting');
+  assert.equal(g.state('p1').private,undefined);
+  assert.equal(g.state(-1).roundId,2);
+  assert.deepEqual(g.state(-1).history,[]);
+});
+
+test('spy server deadline takes precedence over answers and polling',()=>{
+  for(const durationMinutes of [3,5,8,10,15]){
+    const g=spyRoom();
+    g.command(-1,g.request('start',{durationMinutes}));
+    g.command('p1',g.request('spyAsk',{targetId:'p2'}));
+    const answer=g.request('spyAnswer');
+    const end=1000+durationMinutes*60000;
+    g.setTime(end-1);
+    assert.equal(g.state(-1).stage,'answering');
+    g.setTime(end);
+    if(durationMinutes===3) assert.throws(()=>g.command('p2',answer),{status:409});
+    else g.setTime(end+2000);
+    const state=g.state(-1);
+    assert.equal(state.stage,'finalNomination');
+    assert.equal(state.nomineeTurnId,'p1');
+    assert.equal(state.deadline,end+20000);
+    assert.equal(state.answererId,null);
+    assert.equal(g.state(-1).version,answer.version+1);
+  }
+});
+
+function playingSpy(count=3){
+  const g=spyRoom(count);
+  g.send=(actor,action,fields)=>g.command(actor,g.request(action,fields));
+  g.send(-1,'start');
+  return g;
+}
+
+test('spy guesses score once, preserve past rounds and reject competing actions',()=>{
+  const g=playingSpy();
+  const guess=g.request('spyGuess',{locationId:'night-market'});
+  const race=g.request('spyAccuse',{targetId:'p1'});
+  assert.throws(()=>g.command('p2',guess),{status:403});
+  assert.throws(()=>g.send('p1','spyGuess',{locationId:'unknown'}),{status:400});
+  g.command('p1',guess);
+  assert.throws(()=>g.command('p1',guess),{status:409});
+  assert.throws(()=>g.command('p2',race),{status:409});
+  assert.throws(()=>g.send('p1','spyGuess',{locationId:'cafe'}),{status:403});
+  const end=g.state('p1');
+  assert.equal(end.phase,'finished');
+  assert.equal(end.stage,'revealed');
+  assert.equal(end.deadline,null);
+  assert.equal(end.private,undefined);
+  assert.deepEqual(end.history,[{roundId:1,locationId:'night-market',spyId:'p1',
+    winner:'spy',reason:'correctGuess',points:{p1:4,p2:0,p3:0}}]);
+  end.history[0].points.p1=100;
+  g.send(-1,'start');
+  assert.equal(g.state(-1).history[0].points.p1,4);
+  g.send('p1','spyAsk',{targetId:'p2'});
+  g.send('p1','spyGuess',{locationId:'cafe'});
+  const result=g.state(-1);
+  assert.equal(result.history.length,2);
+  assert.equal(result.history[1].reason,'wrongGuess');
+  assert.equal(result.history[1].winner,'civilians');
+  assert.deepEqual(result.players.map(p=>p.score),[4,1,1]);
+  g.send(-1,'start');
+  g.send('p2','spyAccuse',{targetId:'p1'});
+  g.send(-1,'spyCancel');
+  assert.deepEqual(g.state(-1).history,result.history);
+  assert.deepEqual(g.state(-1).players,result.players);
+});
+
+test('abstention counts as a private response but never as approval',()=>{
+  const g=playingSpy(4);
+  g.send('p2','spyAccuse',{targetId:'p1'});
+  assert.throws(()=>g.send('p3','spyVote'),{status:400});
+  g.send('p3','spyVote',{agree:null});
+  assert.deepEqual(g.state(-1).vote,{accuserId:'p2',targetId:'p1',castCount:2,eligibleCount:3});
+  assert.throws(()=>g.send('p3','spyVote',{agree:true}),{status:403});
+  g.send('p4','spyVote',{agree:true});
+  assert.equal(g.state(-1).stage,'asking');
+  assert.deepEqual(g.state(-1).history,[]);
+  g.setTime(481000);
+  g.send('p1','spyAccuse',{targetId:'p2'});
+  g.send('p3','spyVote',{agree:true});
+  g.send('p4','spyVote',{agree:null});
+  assert.equal(g.state(-1).nomineeTurnId,'p2');
+});
+
+test('spy voting hides ballots, excludes late arrivals and retries stale votes safely',()=>{
+  const g=playingSpy(4);
+  const late=g.join('รอ');
+  for(const targetId of [late,'p2']){
+    assert.throws(()=>g.send('p2','spyAccuse',{targetId}),{status:403});
+  }
+  g.send('p2','spyAccuse',{targetId:'p1'});
+  const yes=g.request('spyVote',{agree:true});
+  for(const id of [-1,'p1','p2',late]) assert.throws(()=>g.command(id,yes),{status:403});
+  assert.throws(()=>g.send('p3','spyVote',{agree:1}),{status:400});
+  assert.throws(()=>g.send('p1','spyGuess',{locationId:'cafe'}),{status:403});
+  g.command('p3',yes);
+  assert.throws(()=>g.command('p4',yes),{status:409});
+  assert.throws(()=>g.send('p3','spyVote',{agree:true}),{status:403});
+  assert.equal(g.state('p3').private.canVote,false);
+  assert.equal(g.state('p4').private.canVote,true);
+  assert.deepEqual(g.state(late).vote,{accuserId:'p2',targetId:'p1',castCount:2,eligibleCount:3});
+  const last=g.request('spyVote',{agree:true});
+  g.command('p4',last);
+  assert.throws(()=>g.command('p4',last),{status:409});
+  const end=g.state(-1);
+  assert.deepEqual(end.history,[{roundId:1,locationId:'night-market',spyId:'p1',
+    winner:'civilians',reason:'caught',points:{p1:0,p2:2,p3:1,p4:1}}]);
+  assert.deepEqual(end.players.map(p=>p.score),[0,2,1,1,0]);
+});
+
+test('failed vote restores the answer and remaining time, final turn has its own right',()=>{
+  const g=playingSpy();
+  g.send('p1','spyAsk',{targetId:'p2'});
+  g.setTime(480000);
+  g.send('p1','spyAccuse',{targetId:'p2'});
+  g.setTime(490000);
+  g.send('p3','spyVote',{agree:false});
+  const resumed=g.state('p1');
+  assert.equal(resumed.deadline,491000);
+  assert.equal(resumed.stage,'answering');
+  assert.equal(resumed.answererId,'p2');
+  assert.equal(resumed.private.canAccuse,false);
+  assert.throws(()=>g.send('p1','spyAccuse',{targetId:'p3'}),{status:403});
+  g.setTime(491000);
+  assert.equal(g.state('p1').private.canAccuse,true);
+  assert.throws(()=>g.send('p2','spySkip'),{status:403});
+  assert.throws(()=>g.send('p1','spyGuess',{locationId:'cafe'}),{status:403});
+  g.send('p1','spyAccuse',{targetId:'p2'});
+  g.send('p3','spyVote',{agree:true});
+  const [result]=g.state(-1).history;
+  assert.equal(result.reason,'wrongAccusation');
+  assert.deepEqual(result.points,{p1:4,p2:0,p3:0});
+});
+
+test('vote deadline beats late ballot, final skips and missed polls award survival once',()=>{
+  const g=playingSpy();
+  g.send('p2','spyAccuse',{targetId:'p1'});
+  const yes=g.request('spyVote',{agree:true});
+  g.setTime(31000);
+  assert.throws(()=>g.command('p3',yes),{status:409});
+  assert.equal(g.state(-1).deadline,511000);
+  g.setTime(511000);
+  g.send('p1','spySkip');
+  g.send('p2','spyAccuse',{targetId:'p1'});
+  g.setTime(541000);
+  assert.equal(g.state(-1).nomineeTurnId,'p3');
+  g.send('p3','spySkip');
+  const result=g.state(-1);
+  assert.equal(result.history[0].reason,'survived');
+  assert.deepEqual(result.history[0].points,{p1:2,p2:0,p3:0});
+  g.send(-1,'start');
+  g.setTime(2000000);
+  assert.equal(g.state(-1).history.length,2);
+  assert.equal(g.state(-1).players[0].score,4);
+});
+
+test('spy catalog matches browser registration and role artwork',()=>{
+  const window={games:{choice:true}};
+  runInNewContext(readFileSync(new URL('./games/spy.js',import.meta.url),'utf8'),{window});
+  assert.equal(window.games.choice,true);
+  assert.deepEqual(JSON.parse(JSON.stringify(window.games.spy)),spy);
+  assert.equal(spy.title,'เกมตายสปายฟอล');
+  assert.ok(spy.locations.length>=15);
+  const ids=new Set();
+  const files=[];
+  for(const location of spy.locations){
+    assert.ok(location.jobs.length>=4);
+    for(const {id,name} of [location,...location.jobs]){
+      assert.match(name,/\S/);
+      assert.match(id,/^[a-z0-9-]+$/);
+      assert.ok(!ids.has(id),id);
+      ids.add(id);
+    }
+    for(const job of location.jobs){
+      assert.ok(job.id.startsWith(location.id+'-'));
+      files.push(job.id+'.png');
+    }
+  }
+  const root=new URL('./output/imagegen/spyfall/',import.meta.url);
+  const layout=JSON.parse(readFileSync(new URL('layout.json',root),'utf8'));
+  assert.deepEqual(files.sort(),layout.map(item=>item.file).sort());
+  for(const file of files){
+    const png=readFileSync(new URL('cropped/'+file,root));
+    assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a',file);
+  }
+});
 async function api(action,fields={},expected=200){
   const req=Object.assign(Readable.from([JSON.stringify({...fields,action})]),{
     headers:{origin:'https://play.example.org','content-type':'application/json'},method:'POST',url:'/api/room'});
@@ -11,6 +269,118 @@ async function api(action,fields={},expected=200){
   assert.equal(res.statusCode,expected,JSON.stringify(data));
   return data;
 }
+test('spy room API authenticates QR joins, turns, guesses, restart and disconnects',async()=>{
+  await api('create',{mode:'spy',name:'A'},400);
+  const display=await api('create',{mode:'spy',display:true});
+  const {code,token}=display;
+  const host={code,token};
+  const stamp=({version,roundId})=>({version,roundId});
+  assert.equal(display.you,-1);
+  assert.equal(display.version,1);
+  const invite=await api('invite',host);
+  assert.equal(invite.url,'https://play.example.org/#join='+code);
+  assert.ok(invite.rows.length>0);
+  const join=async name=>{
+    const player=await api('join',{code:new URL(invite.url).hash.slice(6),name});
+    return {code,token:player.token,you:player.you};
+  };
+  const a=await join('A'), b=await join('B');
+  await api('join',{code,name:'A'},400);
+  await api('state',{code,token:'invalid',you:a.you},403);
+  await api('invite',a,403);
+  await api('start',{...host,...stamp(await api('state',host))},400);
+  const c=await join('C');
+  const players=[a,b,c];
+  const waiting=await api('state',host);
+  await api('start',{...a,you:-1,display:true,...stamp(waiting)},403);
+  const started=await api('start',{...host,...stamp(waiting),durationMinutes:3});
+  assert.ok(started.deadline>started.serverNow && started.deadline-started.serverNow<=180000);
+  assert.equal(started.private,undefined);
+  assert.deepEqual(await api('invite',host),invite);
+  const late=await join('D');
+  const state=await api('state',{...late,you:a.you});
+  assert.equal(state.you,late.you);
+  assert.equal(state.private,undefined);
+  assert.equal(state.players.at(-1).active,false);
+  const views=await Promise.all(players.map(p=>api('state',p)));
+  const spyIndex=views.findIndex(v=>v.private.role==='spy');
+  assert.equal(views.filter(v=>v.private.role==='spy').length,1);
+  assert.equal(views[spyIndex].private.locationId,undefined);
+  const civilians=views.filter(v=>v.private.role==='civilian');
+  const {locationId}=civilians[0].private;
+  assert.ok(locationId && civilians[1].private.locationId===locationId);
+  for(const view of [started,state,...views]){
+    const {private:role,...shared}=view;
+    assert.doesNotMatch(JSON.stringify(shared),/"(token|locationId|spyId|jobId|hand|deck|shown|roles|jobs)"/);
+    for(const p of [host,...players,late])assert.ok(!JSON.stringify(view).includes(p.token));
+  }
+  const asker=players.find(p=>p.you===state.askerId);
+  const target=players.find(p=>p!==asker);
+  const ask={...asker,...stamp(state),targetId:target.you};
+  await api('spyAsk',{...ask,token:late.token},403);
+  const asked=await api('spyAsk',ask);
+  await api('spyAsk',ask,409);
+  const answered=await api('spyAnswer',{...target,...stamp(asked)});
+  assert.equal(answered.askerId,target.you);
+  const end=await api('spyGuess',{...players[spyIndex],...stamp(answered),locationId});
+  assert.equal(end.history[0].reason,'correctGuess');
+  const again=await api('start',{...host,...stamp(end)});
+  assert.equal(again.roundId,2);
+  assert.equal(again.history.length,1);
+  assert.ok((await api('state',late)).private);
+  const vote=await api('spyAccuse',{...a,...stamp(again),targetId:b.you});
+  await api('spyVote',{...b,...stamp(vote),agree:true},403);
+  const firstVote=await api('spyVote',{...c,...stamp(vote),agree:false});
+  assert.equal(firstVote.vote.castCount,2);
+  await api('spyVote',{...late,...stamp(vote),agree:true},409);
+  const resumed=await api('spyVote',{...late,...stamp(firstVote),agree:true});
+  assert.equal(resumed.stage,'asking');
+  const extra=await join('E');
+  await api('leave',extra);
+  assert.equal((await api('state',host)).phase,'playing');
+  await api('leave',b);
+  await api('state',b,403);
+  const cancelled=await api('state',host);
+  assert.equal(cancelled.phase,'waiting');
+  assert.deepEqual(cancelled.history,end.history);
+  assert.equal((await api('state',c)).you,c.you);
+  await api('leave',host);
+  await api('state',a,403);
+});
+
+test('room mode overrides forged mode and isolates card commands',async()=>{
+  for(const mode of ['party','choice','spy']){
+    const {code,token}=await api('create',{mode,display:true});
+    const host={code,token};
+    const first=await api('join',{code,name:'A'});
+    for(const name of ['B','C'])await api('join',{code,name});
+    const {version,roundId}=await api('state',host);
+    const started=await api('start',{...host,version,roundId});
+    const actions=mode==='spy'?['draw','next']:['spyAsk','spyAnswer','spyVote','spyGuess','spyAccuse','spySkip','spyCancel'];
+    for(const action of actions){
+      await api(action,{code,token:first.token,version:started.version,roundId:started.roundId,
+        mode:mode==='spy'?'party':'spy'},400);
+    }
+    assert.equal((await api('state',host)).version,started.version);
+    await api('leave',host);
+  }
+});
+
+test('spy serves public catalog and artwork only',async()=>{
+  async function get(url,status){
+    const res={statusCode:200,setHeader(){},end(body){this.body=body}};
+    await handle({method:'GET',url},res);
+    assert.equal(res.statusCode,status,url);
+    return res.body;
+  }
+  await get('/games/spy.js',200);
+  for(const id of [...spy.locations.flatMap(l=>l.jobs.map(j=>j.id)),'spy','card-back']){
+    const png=await get('/output/imagegen/spyfall/cropped/'+id+'.png',200);
+    assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+  }
+  for(const path of ['/spy-engine.mjs','/server.mjs','/output/imagegen/spyfall/layout.json'])await get(path,404);
+});
+
 for(const mode of ['party','choice'])test(mode+' private hands',async()=>{
   const a=await api('create',{mode,name:'A'});
   const code=a.code;

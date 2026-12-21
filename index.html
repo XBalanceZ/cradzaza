@@ -13,6 +13,9 @@
 <button data-game="choice" aria-pressed="false">
 <span class="art choice"><i>A</i><i>B</i></span>
 <strong>เลือกได้แค่อย่างเดียว</strong>เลือกหนึ่งข้อแล้วบอกเหตุผล · 20 ใบ</button>
+<button data-game="spy" aria-pressed="false">
+<span class="art spyArt"></span>
+<strong>เกมตายสปายฟอล</strong>จับสายลับ · จอกลาง + มือถือ 3 คนขึ้นไป</button>
 </div>
 <button class="main" id="start">เล่นบนเครื่องเดียว　→</button>
 <button id="screenHost">จอกลาง iPad · สร้างห้องพร้อม QR</button>
@@ -26,6 +29,7 @@
 </section>
 <section id="table" hidden>
 <nav id="roomTools" aria-label="เครื่องมือห้อง">
+<button id="spyMenuOpen" hidden aria-label="เมนูและคะแนน" aria-haspopup="dialog">☰</button>
 <button id="depart">ออกจากห้อง</button>
 <button id="roomRules" hidden>ⓘ ดูกติกาเกม</button>
 <button id="logOpen" hidden>ประวัติไพ่</button>
@@ -47,11 +51,43 @@
 </button>
 <button class="main" id="pass" hidden>ส่งคิวถัดไป →</button>
 </div>
+<div id="spyBoard" hidden>
+<div id="spyFocus">
+<img id="spyArt" alt="" src="output/imagegen/spyfall/cropped/card-back.png">
+<div><small id="spyRound"></small>
+<div id="spyClock" role="timer"></div>
+<h2 id="spyCue" aria-live="polite"></h2><p id="spyDetail"></p></div>
+</div>
+<div id="spyControls">
+<label id="spyDuration">เวลาถามตอบ
+<select id="spyMinutes"><option>3</option><option>5</option><option selected>8</option><option>10</option><option>15</option></select> นาที</label>
+</div>
+<div id="spyPhone" hidden>
+<button id="spyPeek" aria-pressed="false">
+<span id="spyBack"><img src="output/imagegen/spyfall/cropped/card-back.png" alt=""><span>แตะเพื่อดูบทบาท</span></span>
+<span id="spySecretBody" hidden></span>
+</button>
+<div id="spyGuessOptions"></div>
+<p id="spyRetry" role="status"></p>
+<div id="spyActions"></div>
+</div>
+<h3 id="spyCount"></h3>
+</div>
 <button id="begin" hidden class="main">เริ่มเกม</button>
 <div id="mine" hidden><div id="cover"><div class="back"></div></div>
 <ul id="private" hidden></ul><p id="personal"></p>
 <button id="peek">เปิดดูไพ่ของฉัน</button></div>
 <button id="take" hidden class="main">จั่วไพ่ส่วนตัว</button>
+<dialog id="spyMenu" aria-labelledby="spyMenuTitle">
+<form method="dialog"><h2 id="spyMenuTitle">ตารางคะแนน</h2><button>ปิด</button></form>
+<ul id="spyScores"></ul>
+<details id="spyPlaces"><summary>สถานที่ทั้งหมด</summary><p></p></details>
+<div id="spyInviteSlot"></div>
+<div id="spyMenuTools">
+<button id="spyRulesMenu">กติกา</button><button id="spyHistoryMenu">ประวัติ</button>
+<button id="spyCancel">ยกเลิกรอบ</button><button id="spyExitMenu">ออกจากห้อง</button>
+</div>
+</dialog>
 <dialog id="roundLog" aria-labelledby="logTitle">
 <form method="dialog"><h2 id="logTitle">ประวัติไพ่</h2><button>ปิด</button></form>
 <ol id="logCards"></ol>
@@ -68,6 +104,7 @@
 <dialog id="dlg"><div id="dbody"></div><form method="dialog" style="text-align:right"><button>ปิด</button></form></dialog>
 <script src="games/party.js"></script>
 <script src="games/choice.js"></script>
+<script src="games/spy.js"></script>
 <script src="app.js"></script>
 <script src="online.js"></script>
 </body></html>

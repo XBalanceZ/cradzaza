@@ -8,7 +8,9 @@ for(let i=0;i<24;i++){const s=document.createElement('span');s.className='snow';
 let mode='party', pack=games.party.cards;
 document.querySelectorAll('[data-game]').forEach(btn=>btn.onclick=()=>{
   mode=btn.dataset.game;
-  pack=games[mode].cards;
+  $('start').hidden=mode==='spy';
+  $('screenHost').classList.toggle('main',mode==='spy');
+  if(mode!=='spy')pack=games[mode].cards;
   $('title').textContent=btn.querySelector('strong').textContent;
   document.querySelectorAll('[data-game]').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));
 });
