@@ -40,6 +40,12 @@ li{margin:0 0 10px;padding:8px 12px;border-radius:10px;list-style:none;backgroun
 .cap{position:relative;height:2.6em;font-size:clamp(1.2rem,5vw,2rem);font-weight:700;color:#FDE68A;text-shadow:0 0 18px #EC4899}.cap span{position:absolute;inset:0;opacity:0;animation:cap 1.2s both}@keyframes cap{20%,80%{opacity:1}}
 #cut small{position:absolute;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:3}
 @media(prefers-reduced-motion:reduce){.curtain,.lights i{animation:none}.curtain{display:none}}
+.mixing .tilt{visibility:hidden}
+.mixing{cursor:wait}
+.shuffle{position:absolute;inset:0;pointer-events:none}
+.shuffle .back{box-shadow:0 2px 0 #fff4cb,0 5px 12px #08031877;will-change:transform}
+.shuffle:before{content:"";position:absolute;inset:-15%;background:radial-gradient(ellipse,#fbc56255,transparent 69%)}
+.shuffle i{position:absolute;left:50%;top:50%;color:#fff7cb;text-shadow:0 0 10px #ffbc36;font:normal 6cqw serif}
 </style></head><body>
 <main id="home" class="screen"><div class="lights" aria-hidden="true"></div>
 <i class="deco" style="left:22px;bottom:22px">🎄</i><i class="deco" style="right:22px;bottom:22px">🎄</i><i class="deco" style="left:25%;bottom:22px">🎁</i><i class="deco" style="right:25%;bottom:22px">🥂</i><i class="deco" style="left:7%;top:45%">❄️</i><i class="deco" style="right:7%;top:35%">🔔</i><h1>เปิดไพ่ที่เอื้องาม</h1><div class="fan"><div class="back">🎄</div><div class="back">🎄</div><div class="back">🎄</div></div><button class="main" id="start">เริ่มเกม</button></main>
@@ -122,7 +128,53 @@ document.querySelectorAll('.back').forEach(b=>{const i=new Image();i.alt='';i.on
 for(let i=0;i<24;i++){const s=document.createElement('span');s.className='snow';s.textContent=i%4?'•':'❄';s.style.cssText=`left:${Math.random()*97}%;animation-duration:${8+Math.random()*9}s;animation-delay:-${Math.random()*15}s`;document.body.append(s)}
 function show(id){['home','game','end'].forEach(x=>$(x).hidden=x!==id)}
 function ui(){$('count').textContent=`เหลือ ${deck.length} / ${CARDS.length} ใบ`;$('draw').disabled=isFlipping;$('draw').textContent=!deck.length?'ดูสรุปผล':drawn.length?'จั่วใบต่อไป':'จั่วใบแรก'}
-function reset(){timers.forEach(clearTimeout);timers=[];isFlipping=false;deck=[...CARDS];for(let i=deck.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[deck[i],deck[j]]=[deck[j],deck[i]]}drawn=[];$('flip').classList.remove('up');$('wrap').className='wrap';ui();show('game')}
+function shuffleCards(){
+  const wrap=$('wrap'), drawButton=$('draw');
+  wrap.querySelectorAll('.spark,.shuffle').forEach(el=>el.remove());
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches || !wrap.animate)return;
+  const layer=document.createElement('div');
+  layer.className='shuffle';
+  layer.setAttribute('aria-hidden','true');
+  wrap.append(layer);
+  wrap.classList.add('mixing');
+  isFlipping=true;
+  ui();
+  drawButton.textContent='กำลังสับไพ่…';
+  const back=wrap.querySelector('.face .back');
+  const pose=(offset,x,y,size,angle,tilt=0)=>({
+    offset, transform:`perspective(900px) translate(${x}%,${y}%) scale(${size}) rotateZ(${angle}deg) rotateY(${tilt}deg)`,
+    easing:'cubic-bezier(.22,.72,.3,1)'
+  });
+  for(let i=0;i<14;i++){
+    const card=back.cloneNode(true), side=i%2?1:-1, depth=1-i/13;
+    const split=t=>pose(t,side*(25+depth*2),depth*4,.4,side*(8+depth*5),side*19);
+    const release=.31+i*.023;
+    layer.append(card);
+    card.animate([
+      pose(0,0,0,1,0),pose(.16,0,depth*3,.49,-5),
+      split(.30),split(release),
+      pose(release+.07,side*10,-7+depth*3,.44,side*5,-side*18),
+      pose(release+.15,0,depth*3,.48,0),
+      pose(.78,0,depth*3,.48,0),
+      pose(.88,0,0,1.015,0),pose(1,0,0,1,0)
+    ],{duration:1850,fill:'both'});
+  }
+  for(let i=0;i<18;i++){
+    const star=document.createElement('i'), a=i*Math.PI/9;
+    star.textContent='✦';
+    layer.append(star);
+    const ray=r=>`translate(-50%,-50%) translate(${Math.cos(a)*r}cqw,${Math.sin(a)*r*1.35}cqw) rotate(${r*3}deg)`;
+    star.animate([{opacity:0,transform:ray(22)},{opacity:1,offset:.45,transform:ray(48)},
+      {opacity:0,transform:ray(54+i%3*3)}],{delay:1280+i%4*30,duration:480,fill:'both'});
+  }
+  later(()=>{
+    layer.remove();
+    wrap.classList.remove('mixing');
+    isFlipping=false;
+    ui();
+  },1850);
+}
+function reset(){timers.forEach(clearTimeout);timers=[];isFlipping=false;deck=[...CARDS];for(let i=deck.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[deck[i],deck[j]]=[deck[j],deck[i]]}drawn=[];$('flip').classList.remove('up');$('wrap').className='wrap';ui();show('game');shuffleCards()}
 function draw(){if(isFlipping)return;if(!deck.length){const y=drawn.filter(c=>c.y).length;$('sum').textContent=`เปิดครบ ${drawn.length} ใบ: คาแรคเตอร์ ${y} ใบ ท้าทาย ${drawn.length-y} ใบ`;return show('end')}
 isFlipping=true;const wait=$('flip').classList.contains('up')?660:0;$('flip').classList.remove('up');$('wrap').classList.remove('fx');ui();
 later(()=>{const c=deck.pop();drawn.push(c);$('wrap').className='wrap'+(c.y?'':' purple');$('kind').textContent=c.y?'การ์ดคาแรคเตอร์':'การ์ดท้าทาย';$('name').textContent=c.n;$('text').textContent=c.t;$('rule').textContent=c.y?'คีพลุคจนกว่าจะจั่วได้ใบเหลืองใหม่ หลุดโดน 1 ช็อต':'จั่วปุ๊บทำปั๊บ ไม่ทำหรือแพ้โดน 1 ช็อต';$('flip').classList.add('up');ui();
