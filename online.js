@@ -277,7 +277,10 @@
     $('spyControls').hidden=!host;
     $('spyCancel').hidden=!host||!playing;
     $('spyDuration').hidden=playing;
-    $('spyClock').hidden=!host||!playing;
+    const preview=s.stage==='preview';
+    $('table').classList.toggle('preview',preview);
+    $('spyStartTimer').hidden=!host||!preview;
+    $('spyClock').hidden=!host||!playing||preview;
     $('table').classList.toggle('voting',!!s.vote);
     updateClock();
     $('spyRound').textContent=s.phase==='waiting'?'ห้องรอ':'รอบที่ '+s.roundId;
@@ -289,6 +292,9 @@
     if(result){
       cue=result.winner==='spy'?'สายลับชนะ':'พลเรือนชนะ';
       detail=resultText(s,result);
+    }else if(preview){
+      cue=host?'ให้ทุกคนดูไพ่บนมือถือ':'แตะไพ่เพื่อดูบทบาท';
+      detail=host?'เมื่อทุกคนพร้อม กดเริ่มจับเวลา '+s.durationMinutes+' นาที':'รอจอกลางเริ่มจับเวลา';
     }else if(s.vote){
       cue=names.get(s.vote.accuserId)+' เปิดโหวตจับ '+names.get(s.vote.targetId);
       detail='ตอบแล้ว '+s.vote.castCount+' / '+s.vote.eligibleCount+' · ต้องเห็นด้วยทุกเสียง';
@@ -305,13 +311,16 @@
       detail='คุณเข้ากลางรอบ จะได้รับบทบาทเมื่อเริ่มรอบใหม่';
     }
     $('spyDetail').textContent=detail;
-    $('spyScores').replaceChildren(...[...s.players].sort((a,b)=>b.score-a.score).map(p=>{
+    const rows=[...s.players].sort((a,b)=>b.score-a.score).map(p=>{
       const li=document.createElement('li'),score=document.createElement('b');
       const gain=result?.points[p.id];
-      score.textContent=(gain?'+'+gain+' · ':'')+p.score+' แต้ม';
+      score.textContent=(result?(gain===undefined?'ไม่ได้เล่น':'+'+gain)+' · รวม ':'')+p.score+' แต้ม';
       li.append(p.name+(p.id===s.you?' (คุณ)':'')+(playing&&!p.active?' (รอ)':''),score);
       return li;
-    }));
+    });
+    $('spyScores').replaceChildren(...rows);
+    $('spyResults').hidden=!result;
+    $('spyFinalScores').replaceChildren(...(result?rows.map(row=>row.cloneNode(true)):[]));
     $('spyPlaces').querySelector('p').textContent=s.locations.map(l=>l.name).join(' · ');
   }
   function render(s){
@@ -390,6 +399,7 @@
     if(state?.mode==='spy')modal('<h2>เกมตายสปายฟอล</h2><p>พลเรือนรู้สถานที่ สายลับต้องเนียน ถามตอบกันเองในวงได้เลย</p><p>กล่าวหาได้คนละครั้ง ต้องเห็นด้วยทุกคนยกเว้นผู้ถูกกล่าวหาภายใน 30 วินาที สายลับทายสถานที่ได้ครั้งเดียวระหว่างถามตอบ</p><p>หมดเวลาให้เสนอชื่อหรือข้ามคนละ 20 วินาที จับถูกพลเรือนได้ 1 แต้ม ผู้กล่าวหาได้ 2 แทน สายลับทายผิดพลเรือนได้คนละ 1 ทายถูกหรือจับผิดคนสายลับได้ 4 รอดจนจบได้ 2</p>');
     else if(state)modal(games[state.mode].rules);
   };
+  $('spyStartTimer').onclick=()=>send('spyStartTimer');
   $('spyCancel').onclick=()=>{
     if(confirm('ยกเลิกรอบนี้โดยไม่คิดคะแนน?')){
       $('spyMenu').close();

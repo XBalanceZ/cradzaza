@@ -1,4 +1,4 @@
-<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>เปิดไพ่ที่เอื้องาม</title>
+<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>เปิดไพ่ที่เอื้องงาม</title>
 <meta name="claude:search" content="เกมไพ่ปาร์ตี้ดื่มธีมคริสต์มาสภาษาไทยสำหรับผู้ใหญ่ กดจั่วไพ่คาแรคเตอร์และไพ่ท้าทาย 60 ใบ มีเพลง กติกา และประวัติไพ่">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;700&family=Plus+Jakarta+Sans:wght@600;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css"></head><body>
@@ -58,6 +58,11 @@
 <div id="spyClock" role="timer"></div>
 <h2 id="spyCue" aria-live="polite"></h2><p id="spyDetail"></p></div>
 </div>
+<button id="spyStartTimer" class="main" hidden>เริ่มจับเวลา</button>
+<div id="spyResults" hidden>
+<h3>คะแนนรอบนี้ · คะแนนสะสม</h3>
+<ul id="spyFinalScores" class="spyRanking"></ul>
+</div>
 <div id="spyControls">
 <label id="spyDuration">เวลาถามตอบ
 <select id="spyMinutes"><option>3</option><option>5</option><option selected>8</option><option>10</option><option>15</option></select> นาที</label>
@@ -80,7 +85,7 @@
 <button id="take" hidden class="main">จั่วไพ่ส่วนตัว</button>
 <dialog id="spyMenu" aria-labelledby="spyMenuTitle">
 <form method="dialog"><h2 id="spyMenuTitle">ตารางคะแนน</h2><button>ปิด</button></form>
-<ul id="spyScores"></ul>
+<ul id="spyScores" class="spyRanking"></ul>
 <details id="spyPlaces"><summary>สถานที่ทั้งหมด</summary><p></p></details>
 <div id="spyInviteSlot"></div>
 <div id="spyMenuTools">

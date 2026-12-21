@@ -200,9 +200,10 @@ body:has(.spyTable) .snow{display:none}
 #spyCue{font-size:clamp(20px,3vw,34px);line-height:1.35;margin:6px 0}
 #spyDetail,#spyPlaces p{color:#e1cfd7}
 #spyMinutes{font:inherit;color:white;background:#361c2a;padding:6px 12px;border:1px solid #ffce8766;border-radius:10px}
-#spyScores{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:6px;max-height:24dvh;overflow:auto;padding:0}
-#spyScores li{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;padding:8px 12px;background:#ffffff0d;border-radius:10px}
-#spyScores b{color:#7de7d1;white-space:nowrap}
+.spyRanking{display:grid;gap:6px;max-height:30dvh;overflow:auto;padding:0}
+.spyRanking li{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;padding:8px 12px;background:#ffffff0d;border-radius:10px;margin:0}
+.spyRanking b{color:#7de7d1;white-space:nowrap}
+#spyResults h3{color:#ffce87;margin-bottom:8px}
 #spyPlaces summary{cursor:pointer}
 #online #table.spyTable.phone{width:min(100%,520px);gap:8px}
 #online .phone #roomTitle{font-size:1.35rem}
@@ -258,7 +259,8 @@ body:has(.spyTable) .snow{display:none}
 #online:has(#table.spyTable.inRound:not(.phone)){padding-block:calc(62px + env(safe-area-inset-top,0px))}
 #online #table.spyTable.inRound:not(.phone){width:100%;grid-template-columns:minmax(0,1fr);gap:0}
 .spyTable.inRound:not(.phone) #spyArt,
-.spyTable.inRound:not(.phone,.voting) :is(#spyCue,#spyDetail){display:none}
+.spyTable.inRound:not(.phone,.voting,.preview) :is(#spyCue,#spyDetail){display:none}
+#spyStartTimer{justify-self:center;margin-top:12px;font-size:1.25rem}
 .spyTable.inRound:not(.phone) #spyFocus{padding:0;background:none;border:none}
 .spyTable.inRound:not(.phone) #spyClock{font-size:min(28vw,50dvh);white-space:nowrap;letter-spacing:-.06em;color:#ffe1aa;text-shadow:0 0 60px #ef34464d}
 .spyTable.inRound.voting:not(.phone) #spyFocus>div{display:flex;flex-direction:column;gap:1dvh}

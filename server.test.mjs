@@ -23,6 +23,7 @@ test('spy deals once, exhausts each job pool and isolates private snapshots',()=
   const start=g.request('start');
   assert.throws(()=>g.command('p1',start),{status:403});
   g.command(-1,start);
+  g.command(-1,g.request('spyStartTimer'));
   const screen=g.state(-1);
   assert.equal(screen.askerId,'p15');
   assert.equal(screen.deadline,481000);
@@ -40,6 +41,7 @@ test('spy deals once, exhausts each job pool and isolates private snapshots',()=
 test('spy locks roster and checks turn, replay and immediate reversal',()=>{
   const g=spyRoom();
   g.command(-1,g.request('start'));
+  g.command(-1,g.request('spyStartTimer'));
   const late=g.join('คนใหม่');
   assert.equal(g.state(late).private,undefined);
   assert.equal(g.state(late).players.at(-1).active,false);
@@ -79,10 +81,32 @@ test('spy enforces minimum, cancellation and round identity',()=>{
   assert.deepEqual(g.state(-1).history,[]);
 });
 
+test('preview keeps roles untimed until the display starts the clock once',()=>{
+  const g=spyRoom();
+  g.command(-1,g.request('start',{durationMinutes:5}));
+  const role=g.state('p2').private;
+  assert.equal(role.canAccuse,false);
+  g.setTime(900000);
+  assert.equal(g.state(-1).deadline,null);
+  assert.equal(g.state(-1).stage,'preview');
+  assert.equal(g.state(g.join('late')).private,undefined);
+  assert.throws(()=>g.command('p1',g.request('spyGuess',{locationId:'cafe'})),{status:403});
+  assert.throws(()=>g.command('p2',g.request('spyAccuse',{targetId:'p1'})),{status:403});
+  const timer=g.request('spyStartTimer');
+  assert.throws(()=>g.command('p1',timer),{status:403});
+  g.command(-1,timer);
+  g.setTime(910000);
+  assert.throws(()=>g.command(-1,timer),{status:409});
+  assert.throws(()=>g.command(-1,g.request('spyStartTimer')),{status:403});
+  assert.equal(g.state(-1).deadline,1200000);
+  assert.deepEqual(g.state('p2').private,{...role,canAccuse:true});
+});
+
 test('spy server deadline takes precedence over answers and polling',()=>{
   for(const durationMinutes of [3,5,8,10,15]){
     const g=spyRoom();
     g.command(-1,g.request('start',{durationMinutes}));
+    g.command(-1,g.request('spyStartTimer'));
     g.command('p1',g.request('spyAsk',{targetId:'p2'}));
     const answer=g.request('spyAnswer');
     const end=1000+durationMinutes*60000;
@@ -104,6 +128,7 @@ function playingSpy(count=3){
   const g=spyRoom(count);
   g.send=(actor,action,fields)=>g.command(actor,g.request(action,fields));
   g.send(-1,'start');
+  g.send(-1,'spyStartTimer');
   return g;
 }
 
@@ -126,6 +151,7 @@ test('spy guesses score once, preserve past rounds and reject competing actions'
     winner:'spy',reason:'correctGuess',points:{p1:4,p2:0,p3:0}}]);
   end.history[0].points.p1=100;
   g.send(-1,'start');
+  g.send(-1,'spyStartTimer');
   assert.equal(g.state(-1).history[0].points.p1,4);
   g.send('p1','spyAsk',{targetId:'p2'});
   g.send('p1','spyGuess',{locationId:'cafe'});
@@ -135,6 +161,7 @@ test('spy guesses score once, preserve past rounds and reject competing actions'
   assert.equal(result.history[1].winner,'civilians');
   assert.deepEqual(result.players.map(p=>p.score),[4,1,1]);
   g.send(-1,'start');
+  g.send(-1,'spyStartTimer');
   g.send('p2','spyAccuse',{targetId:'p1'});
   g.send(-1,'spyCancel');
   assert.deepEqual(g.state(-1).history,result.history);
@@ -225,6 +252,7 @@ test('vote deadline beats late ballot, final skips and missed polls award surviv
   assert.equal(result.history[0].reason,'survived');
   assert.deepEqual(result.history[0].points,{p1:2,p2:0,p3:0});
   g.send(-1,'start');
+  g.send(-1,'spyStartTimer');
   g.setTime(2000000);
   assert.equal(g.state(-1).history.length,2);
   assert.equal(g.state(-1).players[0].score,4);
@@ -293,7 +321,10 @@ test('spy room API authenticates QR joins, turns, guesses, restart and disconnec
   const players=[a,b,c];
   const waiting=await api('state',host);
   await api('start',{...a,you:-1,display:true,...stamp(waiting)},403);
-  const started=await api('start',{...host,...stamp(waiting),durationMinutes:3});
+  const preview=await api('start',{...host,...stamp(waiting),durationMinutes:3});
+  assert.equal(preview.deadline,null);
+  await api('spyStartTimer',{...a,...stamp(preview)},403);
+  const started=await api('spyStartTimer',{...host,...stamp(preview)});
   assert.ok(started.deadline>started.serverNow && started.deadline-started.serverNow<=180000);
   assert.equal(started.private,undefined);
   assert.deepEqual(await api('invite',host),invite);
@@ -328,7 +359,9 @@ test('spy room API authenticates QR joins, turns, guesses, restart and disconnec
   assert.equal(again.roundId,2);
   assert.equal(again.history.length,1);
   assert.ok((await api('state',late)).private);
-  const vote=await api('spyAccuse',{...a,...stamp(again),targetId:b.you});
+  assert.equal(again.stage,'preview');
+  const timed=await api('spyStartTimer',{...host,...stamp(again)});
+  const vote=await api('spyAccuse',{...a,...stamp(timed),targetId:b.you});
   await api('spyVote',{...b,...stamp(vote),agree:true},403);
   const firstVote=await api('spyVote',{...c,...stamp(vote),agree:false});
   assert.equal(firstVote.vote.castCount,2);

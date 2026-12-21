@@ -69,7 +69,7 @@ export function createSpyEngine({code,now=Date.now,pick=randomInt}={}){
   function tick(){
     const time=now();
     // Anchor each transition to its deadline even after a long polling gap.
-    while(round && time>=round.deadline){
+    while(round && round.deadline!==null && time>=round.deadline){
       if(round.stage==='voting') resolveVote(round.deadline);
       else nextNomination(round.deadline);
       version++;
@@ -94,7 +94,7 @@ export function createSpyEngine({code,now=Date.now,pick=randomInt}={}){
     version++;
   }
 
-  function start(time,minutes=8){
+  function start(minutes=8){
     check(!round && members.size>=3,400);
     check([3,5,8,10,15].includes(minutes),400);
     const ids=[...members.keys()];
@@ -111,9 +111,9 @@ export function createSpyEngine({code,now=Date.now,pick=randomInt}={}){
       const [job]=pool.splice(pick(pool.length),1);
       roles.set(id,{role:'civilian',locationId:location.id,jobId:job.id,job:job.name});
     }
-    round={roles,spyId,locationId:location.id,stage:'asking',
+    round={roles,spyId,locationId:location.id,stage:'preview',minutes,
       nominees:ids.values(),accusedBy:new Set(),vote:null,
-      deadline:time+minutes*60000,askerId:ids[pick(ids.length)],
+      deadline:null,askerId:null,
       answererId:null,blockedId:null,nomineeTurnId:null};
     phase='playing';
     roundId++;
@@ -127,7 +127,13 @@ export function createSpyEngine({code,now=Date.now,pick=randomInt}={}){
     switch(action){
       case 'start':
         check(actor===-1);
-        start(time,request.durationMinutes);
+        start(request.durationMinutes);
+        break;
+      case 'spyStartTimer':
+        check(actor===-1 && round?.stage==='preview');
+        round.askerId=[...round.roles.keys()][pick(round.roles.size)];
+        round.stage='asking';
+        round.deadline=time+round.minutes*60000;
         break;
       case 'spyAsk':
         check(round?.stage==='asking' && actor===round.askerId);
@@ -183,6 +189,7 @@ export function createSpyEngine({code,now=Date.now,pick=randomInt}={}){
     return {
       mode:'spy',code,display:true,you:actor,version,roundId,serverNow,
       phase,stage:round?.stage??(phase==='finished'?'revealed':null),
+      ...(round?.stage==='preview'?{durationMinutes:round.minutes}:{}),
       deadline:round?.deadline??null,askerId:round?.askerId??null,
       answererId:round?.answererId??null,blockedId:round?.blockedId??null,
       nomineeTurnId:round?.nomineeTurnId??null,history:structuredClone(history),

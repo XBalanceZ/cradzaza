@@ -20,7 +20,8 @@ phase/stage เริ่ม waiting/null ระหว่างเล่น phase
 
 | คำสั่ง | ผู้สั่งและผล |
 |---|---|
-| start(durationMinutes) | จอกลางจาก waiting หรือ finished มีสมาชิกอย่างน้อย 3 คน เลือก 3/5/8/10/15 ค่าเริ่มต้น 8 รีเซ็ตข้อมูลรอบ คงคะแนนกับประวัติ สุ่ม askerId เข้า asking |
+| start(durationMinutes) | จอกลางจาก waiting หรือ finished มีสมาชิกอย่างน้อย 3 คน เลือก 3/5/8/10/15 ค่าเริ่มต้น 8 แจกบทบาท เข้า playing/preview ส่ง durationMinutes โดย deadline และ askerId เป็น null คงคะแนนกับประวัติ |
+| spyStartTimer | เฉพาะจอกลางใน preview เริ่ม asking ครั้งเดียว สุ่ม askerId จากผู้ร่วมรอบเดิม ตั้ง deadline จากเวลาที่รับคำสั่ง ไม่แจกซ้ำ |
 | spyAsk(targetId) | askerId ใน asking เลือกผู้ร่วมรอบ ยกเว้นตัวเองและ blockedId ตั้ง answererId เข้า answering |
 | spyAnswer | answererId ยืนยันแล้วเป็นผู้ถามใหม่ ตั้ง blockedId เป็นผู้ถามเก่า ล้าง answererId กลับ asking โดยคงเวลา |
 | spyAccuse(targetId) | ช่วง asking/answering ใครในรอบก็กล่าวหาคนอื่นได้ครั้งเดียว เก็บเวลาเหลือและคิว เข้า voting หรือใช้ตอน finalNomination ตามคิวแยกจากสิทธิ์ปกติ |
