@@ -398,6 +398,7 @@
   };
   $('roundLog').onclose=()=>$('logCards').replaceChildren();
   function exit(){
+    if($('toolMenu').open)$('toolMenu').close();
     if(state?.mode==='spy'){
       $('spyMenu').close();
       $('spyMenuOpen').hidden=true;

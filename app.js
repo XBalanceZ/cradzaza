@@ -84,6 +84,25 @@ function music(v){on=v;clearTimeout(off);if(v){if(CUSTOM_BGM_URL&&mp3!==false){m
 document.querySelectorAll('.mute').forEach(b=>b.textContent=v?'🔊 ปิดเพลง':'🔇 เปิดเพลง')}
 addEventListener('pagehide',()=>{if(on)music(false)});
 function modal(h){$('dbody').innerHTML=h;$('dlg').showModal()}
+$('mobileTools').onclick=()=>{
+  const menu=$('toolMenu');
+  const tools=!$('online').hidden ? ['#roomRules','#logOpen','#depart'] :
+    $('game').hidden ? ['#hist2','#end .mute','#end .leave'] :
+    ['#rules','#hist','#game .mute','#reset','#game .leave'];
+  $('toolItems').replaceChildren();
+  for(const selector of tools){
+    const original=document.querySelector(selector);
+    if(original.hidden)continue;
+    const item=document.createElement('button');
+    item.textContent=original.textContent;
+    item.onclick=()=>{
+      menu.close();
+      original.click();
+    };
+    $('toolItems').append(item);
+  }
+  menu.showModal();
+};
 const history_=()=>{modal('<h2>ประวัติไพ่ (ล่าสุดอยู่บน)</h2><ul>'+(drawn.map((c,i)=>`<li class="${c.y?'y':''}"><b>${i+1}. ${c.n}</b><br>${c.t}</li>`).reverse().join('')||'<li>ยังไม่ได้เปิดไพ่</li>')+'</ul>');
 };
 ['#EF4444','#FACC15','#22C55E','#38BDF8','#EC4899'].forEach((c,i,a)=>{for(let k=0;k<3;k++){const l=document.createElement('i');l.style.cssText=`--c:${a[(i+k*2)%5]};animation-delay:${(i+k)%4*.4}s;margin-top:${(i+k)%2*9}px`;document.querySelector('.lights').append(l)}});
