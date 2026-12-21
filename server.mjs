@@ -1,0 +1,107 @@
+import {createServer} from 'node:http';
+import {randomBytes,randomInt} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import {pathToFileURL} from 'node:url';
+
+import party from './games/party.js';
+import choice from './games/choice.js';
+
+const games={party,choice};
+const assets=new Map();
+for(const file of ['index.html','styles.css','app.js','online.js','card-back.jpg',...Object.keys(games).map(id=>'games/'+id+'.js')]){
+  const type={js:'text/javascript',css:'text/css',html:'text/html',jpg:'image/jpeg'}[file.split('.').pop()];
+  assets.set('/'+file,{type,body:readFileSync(new URL(file,import.meta.url))});
+}
+assets.set('/',assets.get('/index.html'));
+const rooms=new Map();
+const ttl=2*60*60*1000;
+setInterval(()=>{
+  for(const [code,r] of rooms) if(Date.now()-r.active>ttl) rooms.delete(code);
+},60000).unref();
+
+function requireThat(ok,message,status=400){
+  if(!ok) throw Object.assign(new Error(message),{status});
+}
+function play({action,code,token,name,mode,version}){
+  let r=rooms.get(code), issued;
+  if(action==='create'||action==='join'){
+    requireThat(typeof name==='string' && name.trim() && name.length<=20,'กรอกชื่อ 1–20 ตัวอักษร');
+    name=name.trim();
+    if(action==='create'){
+      requireThat(rooms.size<1000,'ห้องเต็มแล้ว');
+      requireThat(typeof mode==='string' && Object.hasOwn(games,mode),'เลือกเกมก่อน');
+      do code=randomBytes(4).toString('hex').toUpperCase();while(rooms.has(code));
+      r={mode,phase:'waiting',members:[],turn:0,version:0,deck:[]};
+      rooms.set(code,r);
+    }
+    requireThat(r && r.phase==='waiting','ไม่พบห้องหรือเกมเริ่มแล้ว');
+    requireThat(r.members.length<12,'ห้องเต็มแล้ว');
+    requireThat(!r.members.some(m=>m.name===name),'ชื่อนี้ถูกใช้แล้ว');
+    issued=token=randomBytes(32).toString('hex');
+    r.members.push({token,name,hand:[]});
+    r.version++;
+  }
+  const i=r?.members.findIndex(m=>m.token===token)??-1;
+  requireThat(i>=0,'ห้องหมดอายุหรือไม่มีสิทธิ์เข้าห้อง',403);
+  const me=r.members[i];
+  r.active=Date.now();
+  if(action==='leave'){
+    r.members.splice(i,1);
+    if(!r.members.length) rooms.delete(code);
+    else {
+      if(i<r.turn) r.turn--;
+      r.turn%=r.members.length;
+      if(r.members.length===1 && r.phase==='playing') r.phase='finished';
+      r.version++;
+    }
+    return {left:true};
+  }
+  if(!['create','join','state'].includes(action)){
+    requireThat(version===r.version,'สถานะเปลี่ยนแล้ว กำลังอัปเดต',409);
+    if(action==='start'){
+      requireThat(i===0 && r.phase!=='playing' && r.members.length>=2,'รอเจ้าของห้องและผู้เล่นอย่างน้อยสองคน');
+      r.deck=Array.from({length:games[r.mode].cards.length},(_,id)=>id);
+      r.members.forEach(m=>m.hand=[]);
+      r.turn=0;
+      r.phase='playing';
+    }else if(action==='draw'){
+      requireThat(r.phase==='playing' && i===r.turn,'ยังไม่ถึงตาคุณ',403);
+      me.hand.push(r.deck.splice(randomInt(r.deck.length),1)[0]);
+      r.turn=(i+1)%r.members.length;
+      if(!r.deck.length) r.phase='finished';
+    }else requireThat(false,'คำสั่งไม่ถูกต้อง');
+    r.version++;
+  }
+  // Only this session's card indices cross the network.
+  return {code,token:issued,mode:r.mode,version:r.version,phase:r.phase,
+    names:r.members.map(m=>m.name),you:i,turn:r.turn,leftCount:r.deck.length,hand:[...me.hand]};
+}
+
+export async function handle(req,res){
+  res.setHeader('Cache-Control','no-store');
+  res.setHeader('X-Content-Type-Options','nosniff');
+  if(req.method==='GET' && assets.has(req.url)){
+    const {type,body}=assets.get(req.url);
+    res.setHeader('Content-Type',type.startsWith('text/')?type+'; charset=utf-8':type);
+    return res.end(body);
+  }
+  res.setHeader('Content-Type','application/json; charset=utf-8');
+  try{
+    requireThat(req.method==='POST' && req.url==='/api/room', 'ไม่พบหน้า',404);
+    requireThat(req.headers['content-type']==='application/json','ต้องส่ง JSON');
+    let data='';
+    req.setEncoding('utf8');
+    for await(const chunk of req){
+      data+=chunk;
+      requireThat(data.length<=2048,'ข้อมูลยาวเกินไป',413);
+    }
+    res.end(JSON.stringify(play(JSON.parse(data))));
+  }catch(e){
+    res.statusCode=e.status||400;
+    res.end(JSON.stringify({error:e.status?e.message:'ข้อมูลไม่ถูกต้อง'}));
+  }
+}
+if(import.meta.url===pathToFileURL(process.argv[1]).href){
+  const port=Number(process.env.PORT||3000);
+  createServer(handle).listen(port,()=>console.log('Cradzaza http://localhost:'+port));
+}
