@@ -38,34 +38,82 @@
     $('peek').textContent='เปิดดูไพ่ของฉัน';
     $('cover').hidden=false;
   }
-  function renderDisplay(s){
+  let stopEffect=()=>{};
+  function screenEffect(s,previous){
+    const card=$('liveCard');
+    if(s.you!==-1 || s.phase!=='playing'){
+      stopEffect();
+      return;
+    }
+    const start=previous?.phase!=='playing';
+    if(!start && previous.revealed===s.revealed && previous.leftCount===s.leftCount
+      && previous.names[previous.turn]===s.names[s.turn])return;
+    stopEffect();
+    if(!card.animate || matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    const layer=document.createElement('span');
+    layer.className='shuffle liveFx';
+    layer.setAttribute('aria-hidden','true');
+    const back=card.querySelector('.back');
+    const face=$('liveFace');
+    const phase=s.revealed?'opening':start?'dealing':'passing';
+    const duration={opening:1150,dealing:1850,passing:600}[phase];
+    card.append(layer);
+    card.classList.add(phase);
+    const timer=setTimeout(()=>stopEffect(),duration);
+    stopEffect=()=>{
+      clearTimeout(timer);
+      layer.remove();
+      card.classList.remove(phase);
+      stopEffect=()=>{};
+    };
+    if(phase==='dealing'){
+      animateShuffle(layer,back);
+    }else if(phase==='opening'){
+      const copy=back.cloneNode(true);
+      copy.hidden=false;
+      layer.append(copy);
+      copy.animate([{transform:'perspective(900px) rotateY(0deg)'},
+        {transform:'perspective(900px) scale(1.06) rotateY(-90deg)',opacity:0}],
+        {duration:260,easing:'ease-in',fill:'forwards'});
+      scatterStars(layer,330);
+    }else if(!face.hidden){
+      const outgoing=face.cloneNode(true);
+      outgoing.removeAttribute('id');
+      outgoing.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'));
+      outgoing.className='outgoing '+(face.classList.contains('gold')?'gold':'');
+      layer.append(outgoing);
+    }
+  }
+  function renderDisplay(s,previous){
+    screenEffect(s,previous);
     const screen=s.you===-1, active=s.display && s.phase==='playing';
     const mine=s.turn===s.you;
     $('table').classList.toggle('live',!!active);
     $('table').classList.toggle('bigScreen',screen);
     $('stageLive').hidden=!active;
     $('depart').textContent=screen?'ปิดห้อง':'ออกจากห้อง';
-    $('pass').hidden=!active||!screen||!s.revealed;
+    $('pass').hidden=!active||(!screen&&!mine)||!s.revealed;
     $('liveCard').disabled=!active||!mine||s.revealed;
-    const card=active && s.shown!=null?games.party.cards[s.shown]:null;
+    const card=active && s.shown!=null?games[s.mode].cards[s.shown]:null;
     $('liveFace').hidden=!card;
     $('liveCard').querySelector('.back').hidden=!!card;
-    $('liveKind').textContent=card?games.party.kind(card):'';
+    $('liveKind').textContent=card?games[s.mode].kind(card):'';
     $('liveTitle').textContent=card?.n||'';
     $('liveText').textContent=card?.t||'';
-    $('liveRule').textContent=card?games.party.hint(card):'';
+    $('liveRule').textContent=card?games[s.mode].hint(card):'';
     if(!active)return;
     const name=s.names[s.turn];
     $('roomStatus').textContent=(mine?'ตาของคุณ · ':'ตาของ ')+name;
     $('cue').textContent=s.revealed?(screen?'เปิดไพ่แล้ว':mine?'ไพ่ของคุณกำลังแสดงบนจอกลาง':'ดูไพ่บนจอกลาง'):
       mine?'แตะไพ่เพื่อเปิดให้ทุกคนเห็นบนจอกลาง':'รอ '+name+' แตะไพ่บนมือถือ';
     $('liveFace').classList.toggle('gold',!!card?.y);
-    $('pass').textContent=s.leftCount?'ส่งคิวให้ '+s.names[(s.turn+1)%s.names.length]+' →':'จบรอบ';
-    $('roomTitle').textContent='ไพ่เอื้องาม　·　เหลือ '+s.leftCount+' ใบ';
+    $('pass').textContent=!s.leftCount?'จบรอบ':s.names.length===1?'ใบถัดไป →':'ส่งคิวให้ '+s.names[(s.turn+1)%s.names.length]+' →';
+    $('roomTitle').textContent=games[s.mode].title+'　·　เหลือ '+s.leftCount+' ใบ';
   }
   function render(s){
     if(state?.version===s.version && state.code===s.code)return;
     if(!state || state.hand.length!==s.hand.length)cover();
+    const previous=state;
     state=s;
     $('home').hidden=true;
     $('online').hidden=false;
@@ -82,21 +130,21 @@
       showInvite(s.code);
     }
     $('invite').hidden=!showQR;
-    $('roomStatus').textContent=waiting?(host?'ส่งรหัสให้เพื่อนเข้าห้อง':'รอเจ้าของห้องเริ่มเกม')+' · '+s.names.length+'/12 คน':
+    $('roomStatus').textContent=waiting?(host?'ส่งรหัสให้เพื่อนเข้าห้อง':'รอเจ้าของห้องเริ่มเกม')+' · '+s.names.length+' คน':
       playing?(s.turn===s.you?'ถึงตาคุณแล้ว':'รอ '+s.names[s.turn]+' จั่วไพ่')+' · เหลือ '+s.leftCount+' ใบ':'จบรอบแล้ว';
     $('begin').hidden=playing||!host;
-    $('begin').disabled=s.names.length<2;
+    $('begin').disabled=s.names.length<(s.display?1:2);
     $('begin').textContent=waiting?'เริ่มเกม':'เล่นอีกรอบ';
     $('take').hidden=!!s.display||!playing||s.turn!==s.you;
     $('mine').hidden=waiting||!!s.display;
-    renderDisplay(s);
+    renderDisplay(s,previous);
     $('peek').disabled=!s.hand.length;
     $('personal').textContent='ไพ่ของฉัน · '+s.hand.length+' ใบ';
   }
   function exit(){
+    stopEffect();
     session=state=null;
     $('invite').hidden=true;
-    $('create').hidden=$('entryOr').hidden=false;
     $('joinCode').value='';
     try{sessionStorage.removeItem(key)}catch{}
     cover();
@@ -146,20 +194,19 @@
   }
   $('screenHost').onclick=()=>{
     if(busy)return;
-    $('openOnline').click();
-    $('nickname').blur();
+    showOnline();
+    $('entry').hidden=true;
+    message.textContent='กำลังสร้างห้อง…';
     send('create',true);
   };
   $('liveCard').onclick=()=>send('draw');
   $('pass').onclick=()=>send('next');
-  $('openOnline').onclick=()=>{
+  function showOnline(){
     $('home').hidden=true;
     $('online').hidden=false;
-    $('create').textContent='สร้างห้อง · '+games[mode].title;
-    $('nickname').focus();
-  };
+  }
   $('backHome').onclick=()=>{if(!busy)exit()};
-  for(const [id,action] of Object.entries({create:'create',join:'join',begin:'start',take:'draw'}))
+  for(const [id,action] of Object.entries({join:'join',begin:'start',take:'draw'}))
     $(id).onclick=()=>send(action);
   $('depart').onclick=()=>{if(confirm(state?.you===-1?'ปิดห้องสำหรับทุกคน?':'ออกจากห้องและทิ้งไพ่ของคุณ?'))send('leave')};
   $('peek').onclick=()=>{
@@ -182,9 +229,9 @@
   try{session=JSON.parse(sessionStorage.getItem(key))}catch{}
   const inviteCode=/^#join=([A-F0-9]{8})$/i.exec(location.hash)?.[1].toUpperCase();
   if(inviteCode && !session){
-    $('openOnline').click();
+    showOnline();
     $('joinCode').value=inviteCode;
-    $('create').hidden=$('entryOr').hidden=true;
+    $('nickname').focus();
     history.replaceState(null,'',location.pathname);
   }
   if(session){

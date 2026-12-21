@@ -53,6 +53,9 @@ test('landing page loads the game scripts and assets',async()=>{
     return data.toString();
   }
   const html=await get('/');
+  assert.doesNotMatch(html,/openOnline|เล่นออนไลน์/);
+  for(const id of ['start','screenHost','join','joinCode'])assert.ok(html.includes('id="'+id+'"'));
+  assert.doesNotMatch(await get('/online.js'),/openOnline/);
   const scripts=[...html.matchAll(/<script src="([^"]+)"/g)].map(m=>m[1]);
   const {runInNewContext}=await import('node:vm');
   const context={window:{}};
@@ -109,7 +112,7 @@ test('iPad waits for the current phone, shows only its reveal, and passes all 60
   for(const name of ['Ice','Friend']){
     const member=await api('join',{code,name});
     phones.push({code,token:member.token});
-    if(phones.length===1)await api('start',{...ipad,version:member.version},400);
+
   }
   const lobby=await api('state',ipad);
   await api('start',{...phones[0],version:lobby.version},400);
@@ -131,8 +134,9 @@ test('iPad waits for the current phone, shows only its reveal, and passes all 60
     seen.add(shown.shown);
     assert.equal((await api('state',other)).shown,null);
     await api('draw',{...current,version:shown.version},403);
-    await api('next',{...current,version:shown.version},403);
-    s=await api('next',{...ipad,version:shown.version});
+    await api('next',{...other,version:shown.version},403);
+    s=await api('next',{...(k%2?ipad:current),version:shown.version});
+    await api('next',{...ipad,version:shown.version},409);
   }
   assert.equal(seen.size,60);
   assert.equal(s.phase,'finished');
@@ -140,3 +144,36 @@ test('iPad waits for the current phone, shows only its reveal, and passes all 60
   await api('leave',ipad);
   await api('state',phones[0],403);
 });
+
+for(const [mode,count] of [['choice',1],['choice',45],['party',61]]){
+  test(mode+' shared screen with '+count+' phones',async()=>{
+    const room=await api('create',{mode,display:true});
+    const {code}=room,screen={code,token:room.token};
+    await api('start',{...screen,version:room.version},400);
+    const phones=[];
+    let version=room.version;
+    for(let i=0;i<count;i++){
+      const member=await api('join',{code,name:'Player '+i});
+      phones.push({code,token:member.token});
+      version=member.version;
+    }
+    let state=await api('start',{...screen,version});
+    const size=mode==='choice'?20:60;
+    const total=Math.max(size,count);
+    const seen=new Set();
+    for(let i=0;i<total;i++){
+      if(i%size===0)seen.clear();
+      const phone=phones[i%count];
+      assert.equal(state.turn,i%count);
+      assert.equal(state.leftCount,total-i);
+      const opened=await api('draw',{...phone,version:state.version});
+      const shared=await api('state',screen);
+      assert.equal(shared.shown,opened.shown);
+      assert.ok(opened.shown>=0 && opened.shown<size && !seen.has(opened.shown));
+      seen.add(opened.shown);
+      state=await api('next',{...phone,version:opened.version});
+    }
+    assert.equal(state.phase,'finished');
+    await api('leave',screen);
+  });
+}

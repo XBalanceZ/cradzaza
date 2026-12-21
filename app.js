@@ -8,7 +8,6 @@ for(let i=0;i<24;i++){const s=document.createElement('span');s.className='snow';
 let mode='party', pack=games.party.cards;
 document.querySelectorAll('[data-game]').forEach(btn=>btn.onclick=()=>{
   mode=btn.dataset.game;
-  $('screenHost').hidden=mode!=='party';
   pack=games[mode].cards;
   $('title').textContent=btn.querySelector('strong').textContent;
   document.querySelectorAll('[data-game]').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));
@@ -28,6 +27,15 @@ function shuffleCards(){
   ui();
   drawButton.textContent='กำลังสับไพ่…';
   const back=wrap.querySelector('.face .back');
+  animateShuffle(layer,back);
+  later(()=>{
+    layer.remove();
+    wrap.classList.remove('mixing');
+    isFlipping=false;
+    ui();
+  },1850);
+}
+function animateShuffle(layer,back){
   const pose=(offset,x,y,size,angle,tilt=0)=>({
     offset, transform:`perspective(900px) translate(${x}%,${y}%) scale(${size}) rotateZ(${angle}deg) rotateY(${tilt}deg)`,
     easing:'cubic-bezier(.22,.72,.3,1)'
@@ -46,20 +54,17 @@ function shuffleCards(){
       pose(.88,0,0,1.015,0),pose(1,0,0,1,0)
     ],{duration:1850,fill:'both'});
   }
+  scatterStars(layer,1280);
+}
+function scatterStars(layer,delay){
   for(let i=0;i<18;i++){
     const star=document.createElement('i'), a=i*Math.PI/9;
     star.textContent='✦';
     layer.append(star);
     const ray=r=>`translate(-50%,-50%) translate(${Math.cos(a)*r}cqw,${Math.sin(a)*r*1.35}cqw) rotate(${r*3}deg)`;
     star.animate([{opacity:0,transform:ray(22)},{opacity:1,offset:.45,transform:ray(48)},
-      {opacity:0,transform:ray(54+i%3*3)}],{delay:1280+i%4*30,duration:480,fill:'both'});
+      {opacity:0,transform:ray(54+i%3*3)}],{delay:delay+i%4*30,duration:480,fill:'both'});
   }
-  later(()=>{
-    layer.remove();
-    wrap.classList.remove('mixing');
-    isFlipping=false;
-    ui();
-  },1850);
 }
 function reset(){timers.forEach(clearTimeout);timers=[];isFlipping=false;deck=[...pack];for(let i=deck.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[deck[i],deck[j]]=[deck[j],deck[i]]}drawn=[];$('flip').classList.remove('up');$('wrap').className='wrap';ui();show('game');shuffleCards()}
 function draw(){if(isFlipping)return;if(!deck.length){$('sum').textContent=games[mode].summary(drawn);return show('end')}

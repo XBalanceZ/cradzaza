@@ -47,7 +47,6 @@ function play({action,code,token,name,mode,version,display},origin){
   if(action==='create'||action==='join'){
     const makeScreen=action==='create' && display===true;
     if(makeScreen){
-      requireThat(mode==='party','จอกลางใช้กับไพ่เอื้องาม');
       name='จอกลาง';
     }
     requireThat(typeof name==='string' && name.trim() && name.length<=20,'กรอกชื่อ 1–20 ตัวอักษร');
@@ -60,7 +59,6 @@ function play({action,code,token,name,mode,version,display},origin){
       rooms.set(code,r);
     }
     requireThat(r && r.phase==='waiting','ไม่พบห้องหรือเกมเริ่มแล้ว');
-    requireThat(r.members.length<12,'ห้องเต็มแล้ว');
     requireThat(!r.members.some(m=>m.name===name),'ชื่อนี้ถูกใช้แล้ว');
     issued=token=randomBytes(32).toString('hex');
     if(makeScreen)r.screenToken=token;
@@ -85,7 +83,7 @@ function play({action,code,token,name,mode,version,display},origin){
     else {
       if(i<r.turn) r.turn--;
       r.turn%=r.members.length||1;
-      if((r.members.length<2 || (!r.deck.length && r.shown==null)) && r.phase==='playing'){r.phase='finished';r.shown=null}
+      if((r.members.length<(r.screenToken?1:2) || (!r.deck.length && r.shown==null)) && r.phase==='playing'){r.phase='finished';r.shown=null}
       r.version++;
     }
     return {left:true};
@@ -93,8 +91,10 @@ function play({action,code,token,name,mode,version,display},origin){
   if(!['create','join','state'].includes(action)){
     requireThat(version===r.version,'สถานะเปลี่ยนแล้ว กำลังอัปเดต',409);
     if(action==='start'){
-      requireThat(host && r.phase!=='playing' && r.members.length>=2,'รอเจ้าของห้องและผู้เล่นอย่างน้อยสองคน');
+      requireThat(host && r.phase!=='playing' && r.members.length>=(r.screenToken?1:2),'รอเจ้าของห้องและผู้เล่นให้พร้อม');
       r.deck=Array.from({length:games[r.mode].cards.length},(_,id)=>id);
+      // Large groups get at least one turn each, without repeats until the pack runs out.
+      r.extra=r.screenToken?Math.max(0,r.members.length-r.deck.length):0;
       r.members.forEach(m=>m.hand=[]);
       r.shown=null;
       r.turn=0;
@@ -102,13 +102,20 @@ function play({action,code,token,name,mode,version,display},origin){
     }else if(action==='draw'){
       requireThat(r.phase==='playing' && r.shown==null && i===r.turn,'ยังไม่ถึงตาคุณ',403);
       me.hand.push(r.deck.splice(randomInt(r.deck.length),1)[0]);
+      if(!r.deck.length && r.extra){
+        const pool=Array.from({length:games[r.mode].cards.length},(_,id)=>id);
+        while(r.extra && pool.length){
+          r.deck.push(pool.splice(randomInt(pool.length),1)[0]);
+          r.extra--;
+        }
+      }
       if(r.screenToken)r.shown=me.hand.at(-1);
       else{
         r.turn=(i+1)%r.members.length;
         if(!r.deck.length) r.phase='finished';
       }
     }else if(action==='next'){
-      requireThat(r.screenToken && r.phase==='playing' && r.shown!=null && screen,'ยังส่งคิวไม่ได้',403);
+      requireThat(r.screenToken && r.phase==='playing' && r.shown!=null && (screen || i===r.turn),'ยังส่งคิวไม่ได้',403);
       r.shown=null;
       r.turn=(r.turn+1)%r.members.length;
       if(!r.deck.length)r.phase='finished';
@@ -117,7 +124,7 @@ function play({action,code,token,name,mode,version,display},origin){
   }
   // The shared screen gets only the current reveal, never a player's hand.
   return {code,token:issued,mode:r.mode,version:r.version,phase:r.phase,
-    names:r.members.map(m=>m.name),you:i,turn:r.turn,leftCount:r.deck.length,hand:screen?[]:[...me.hand],
+    names:r.members.map(m=>m.name),you:i,turn:r.turn,leftCount:r.deck.length+(r.extra||0),hand:screen?[]:[...me.hand],
     ...(r.screenToken?{display:true,shown:screen||i===r.turn?r.shown??null:null,revealed:r.shown!=null}:{})};
 }
 
@@ -158,7 +165,7 @@ export function startHost(server, openBrowser, log=console.log){
       server.off('error',failed);
       const url='http://127.0.0.1:'+server.address().port+'/';
       log('Cradzaza พร้อมเล่น '+url);
-      log('เลือกเกม → เล่นออนไลน์ → ใส่ชื่อ → สร้างห้อง แล้วให้เพื่อนใน Wi-Fi เดียวกันสแกน QR');
+      log('เลือกเกม → จอกลาง iPad แล้วให้เพื่อนใน Wi-Fi เดียวกันสแกน QR');
       log('เปิดหน้าต่างนี้ไว้ระหว่างเล่น กด Control+C เมื่อจบเกม');
       for(const net of Object.values(networkInterfaces()).flat()){
         if(!net.internal && net.family==='IPv4' && /^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(net.address))
