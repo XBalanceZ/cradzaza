@@ -7,11 +7,11 @@ function check(ok,status=403){
 
 // The room adapter authenticates tokens and supplies the actor separately.
 // Never take the actor or the display sentinel (-1) from a request body.
-export function createSpyEngine({code,now=Date.now,pick=randomInt}={}){
+export function createSpyEngine({code,initialVersion=1,now=Date.now,pick=randomInt}={}){
   const members=new Map();
   const history=[];
   let phase='waiting';
-  let nextId=1, version=1, roundId=0, round=null;
+  let nextId=1, version=initialVersion, roundId=0, round=null;
 
   function finish(reason){
     const {spyId,locationId,roles,vote}=round;
@@ -35,7 +35,7 @@ export function createSpyEngine({code,now=Date.now,pick=randomInt}={}){
   }
 
   function startFinalVote(time){
-    Object.assign(round,{stage:'finalVote',deadline:time+30000,
+    Object.assign(round,{stage:'finalVote',deadline:time+round.voteMinutes*60000,
       askerId:null,answererId:null,blockedId:null,
       vote:{ballots:new Map()}});
   }
@@ -105,9 +105,10 @@ export function createSpyEngine({code,now=Date.now,pick=randomInt}={}){
     version++;
   }
 
-  function start(minutes=8){
+  function start(minutes=8,voteMinutes=0.5){
     check(!round && members.size>=3,400);
-    check([0.5,3,5,8,10,15].includes(minutes),400);
+    check(Number.isFinite(minutes) && minutes>=0.5 && minutes<=60,400);
+    check(Number.isFinite(voteMinutes) && voteMinutes>=0.1 && voteMinutes<=10,400);
     const ids=[...members.keys()];
     const location=spy.locations[pick(spy.locations.length)];
     const spyId=ids[pick(ids.length)];
@@ -122,7 +123,7 @@ export function createSpyEngine({code,now=Date.now,pick=randomInt}={}){
       const [job]=pool.splice(pick(pool.length),1);
       roles.set(id,{role:'civilian',locationId:location.id,jobId:job.id,job:job.name});
     }
-    round={roles,spyId,locationId:location.id,stage:'preview',minutes,
+    round={roles,spyId,locationId:location.id,stage:'preview',minutes,voteMinutes,
       accusedBy:new Set(),vote:null,
       deadline:null,askerId:null,
       answererId:null,blockedId:null};
@@ -138,7 +139,7 @@ export function createSpyEngine({code,now=Date.now,pick=randomInt}={}){
     switch(action){
       case 'start':
         check(actor===-1);
-        start(request.durationMinutes);
+        start(request.durationMinutes,request.voteMinutes);
         break;
       case 'spyStartTimer':
         check(actor===-1 && round?.stage==='preview');
@@ -185,7 +186,7 @@ export function createSpyEngine({code,now=Date.now,pick=randomInt}={}){
         finish(request.locationId===round.locationId?'correctGuess':'wrongGuess');
         break;
       case 'spyCancel':
-        check(actor===-1 && round);
+        check(actor===-1);
         cancel();
         break;
       default:
@@ -202,7 +203,7 @@ export function createSpyEngine({code,now=Date.now,pick=randomInt}={}){
     return {
       mode:'spy',code,display:true,you:actor,version,roundId,serverNow,
       phase,stage:round?.stage??(phase==='finished'?'revealed':null),
-      ...(round?.stage==='preview'?{durationMinutes:round.minutes}:{}),
+      ...(round?.stage==='preview'?{durationMinutes:round.minutes,voteMinutes:round.voteMinutes}:{}),
       deadline:round?.deadline??null,askerId:round?.askerId??null,
       answererId:round?.answererId??null,blockedId:round?.blockedId??null,
       history:structuredClone(history),

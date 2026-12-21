@@ -66,7 +66,7 @@ test('spy enforces minimum, cancellation and round identity',()=>{
   const g=spyRoom(2);
   assert.throws(()=>g.command(-1,g.request('start')),{status:400});
   g.join('สาม');
-  assert.throws(()=>g.command(-1,g.request('start',{durationMinutes:9})),{status:400});
+  assert.throws(()=>g.command(-1,g.request('start',{durationMinutes:0.1})),{status:400});
   g.command(-1,g.request('start',{durationMinutes:0.5}));
   assert.equal(g.state(-1).durationMinutes,0.5);
   g.command(-1,g.request('spyCancel'));
@@ -103,6 +103,20 @@ test('preview keeps roles untimed until the display starts the clock once',()=>{
   assert.throws(()=>g.command(-1,g.request('spyStartTimer')),{status:403});
   assert.equal(g.state(-1).deadline,1200000);
   assert.deepEqual(g.state('p2').private,{...role,canAccuse:true});
+});
+
+test('group vote duration is configurable in minutes',()=>{
+  const g=spyRoom();
+  g.command(-1,g.request('start',{durationMinutes:0.5,voteMinutes:1.25}));
+  g.command(-1,g.request('spyStartTimer'));
+  g.setTime(31000);
+  const vote=g.state(-1);
+  assert.equal(vote.stage,'finalVote');
+  assert.equal(vote.deadline,106000);
+  assert.throws(()=>{
+    const bad=spyRoom();
+    bad.command(-1,bad.request('start',{durationMinutes:0.5,voteMinutes:12}));
+  },{status:400});
 });
 
 test('spy server deadline takes precedence over answers and polling',()=>{
@@ -290,6 +304,52 @@ test('shared screen renders group vote without accusation fields',()=>{
   assert.doesNotMatch(groupVoteBranch,/s\.vote\.accuserId|s\.vote\.targetId/);
   assert.match(source,/s\.stage==='finalVote' && s\.vote && !role\.canVote/);
   assert.match(source,/โหวตแล้ว · รอผลรวม/);
+});
+
+test('Spyfall renders waiting, preview and playing screens without runtime errors',()=>{
+  const nodes=new Map();
+  function element(){
+    return {hidden:false,open:false,textContent:'',classList:{add(){},remove(){},toggle(){}},
+      setAttribute(){},append(){},replaceChildren(){},querySelector(){return element()}};
+  }
+  const get=id=>{
+    if(!nodes.has(id))nodes.set(id,element());
+    return nodes.get(id);
+  };
+  const source=readFileSync(new URL('./online.js',import.meta.url),'utf8')
+    .replace(/\}\)\(\);\s*$/, 'globalThis.renderSpyForTest=renderSpy;})();');
+  const context={$:get,games:{spy},document:{createElement:element,addEventListener(){}},
+    addEventListener(){},setInterval(){},setTimeout(){},sessionStorage:{getItem(){return null}},
+    location:{hash:''},performance:{now:()=>0}};
+  runInNewContext(source,context);
+  const g=spyRoom(0);
+  // The invite already exists on the display during normal rendering.
+  get('invite').parentNode=get('table');
+  context.renderSpyForTest(g.state(-1));
+  assert.equal(get('spyCue').textContent,'รออีก 3 คน');
+  assert.equal(get('spyMembers').hidden,true);
+  const guest=g.join('ชั่วคราว');
+  context.renderSpyForTest(g.state(-1));
+  assert.equal(get('spyMembers').textContent,'ชั่วคราว');
+  g.leave(guest);
+  const ids=['หนึ่ง','สอง','สาม'].map(name=>g.join(name));
+  context.renderSpyForTest(g.state(-1));
+  assert.equal(get('spyMembers').hidden,false);
+  assert.equal(get('spyMembers').textContent,'หนึ่ง · สอง · สาม');
+  context.renderSpyForTest(g.state(ids[0]));
+  assert.equal(get('spyMembers').hidden,true);
+  assert.equal(get('members').textContent,'หนึ่ง (คุณ)　·　สอง　·　สาม');
+  assert.equal(get('roomCode').textContent,g.state(-1).code);
+  assert.equal(get('roomStatus').textContent,'รอเจ้าของห้องเริ่มเกม · 3 คน');
+  assert.equal(get('spyBoard').hidden,true);
+  context.renderSpyForTest(g.state(-1));
+  assert.equal(get('begin').disabled,false);
+  g.command(-1,g.request('start'));
+  context.renderSpyForTest(g.state(-1));
+  context.renderSpyForTest(g.state(ids[0]));
+  g.command(-1,g.request('spyStartTimer'));
+  context.renderSpyForTest(g.state(-1));
+  context.renderSpyForTest(g.state(ids[0]));
 });
 
 test('spy catalog matches browser registration and role artwork',()=>{
@@ -653,4 +713,37 @@ for(const mode of ['party','choice'])test(mode+' late QR joins, last reveal and 
   assert.deepEqual((await api('state',screen)).history.at(-1),{name:'C',id:last.shown});
   assert.deepEqual((await act('start',screen)).history,[]);
   await api('leave',screen);
+});
+
+test('only display can switch games, retaining seats and invalidating old commands',async()=>{
+  const {code,token}=await api('create',{mode:'party',display:true});
+  const host={code,token}, players=[];
+  for(const name of ['A','B','C']){
+    const joined=await api('join',{code,name});
+    players.push({code,token:joined.token});
+  }
+  let s=await api('state',host);
+  const version=s.version;
+  await api('switchGame',{...players[0],mode:'spy',version},403);
+  await api('switchGame',{...host,mode:'unknown',version},400);
+  for(const mode of ['spy','choice','party']){
+    const old=s.version;
+    s=await api('switchGame',{...host,mode,version:old});
+    assert.ok(s.version>old);
+    assert.equal(s.mode,mode);
+    assert.equal(s.phase,'waiting');
+    assert.deepEqual(s.history,[]);
+    assert.deepEqual(s.players?.map(p=>p.name)??s.names,['A','B','C']);
+    await api('switchGame',{...host,mode:'party',version:old},409);
+    s=await api('start',{...host,version:s.version,roundId:s.roundId});
+    for(const [i,player] of players.entries()){
+      const view=await api('state',player);
+      assert.equal(view.mode,mode);
+      assert.equal(view.you,s.players?.[i].id??i);
+      if(mode==='spy')assert.ok(view.private);
+      else assert.deepEqual(view.hand,[]);
+    }
+    assert.equal((await api('invite',host)).url,'https://play.example.org/#join='+code);
+  }
+  await api('leave',host);
 });

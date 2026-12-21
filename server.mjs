@@ -98,6 +98,20 @@ function play(request,origin){
   const screen=!!r?.screenToken && token===r.screenToken;
   const host=r?.screenToken?screen:i===0;
   requireThat(screen||i>=0,'ห้องหมดอายุหรือไม่มีสิทธิ์เข้าห้อง',403);
+  if(action==='switchGame'){
+    requireThat(screen,'เฉพาะจอกลาง',403);
+    const current=r.engine?r.engine.state(-1):r;
+    requireThat(version===current.version,'สถานะห้องเปลี่ยนแล้ว',409);
+    requireThat(typeof mode==='string' && Object.hasOwn(games,mode) && mode!==r.mode,'เลือกเกมอื่น');
+    // Keep versions increasing so commands from the previous game stay invalid.
+    const next={mode,screenToken:r.screenToken,members:[],active:Date.now()};
+    if(mode==='spy')next.engine=createSpyEngine({code,initialVersion:version+1});
+    else Object.assign(next,{version:version+1,phase:'waiting',turn:0,deck:[],history:[]});
+    next.members=r.members.map(({name,token})=>next.engine?
+      {name,token,id:next.engine.join(name)}:{name,token,hand:[]});
+    rooms.set(code,next);
+    return play({action:'state',code,token},origin);
+  }
   const me=r.members[i];
   r.active=Date.now();
   if(r.engine){
@@ -116,7 +130,10 @@ function play(request,origin){
       }
       return {left:true};
     }
-    if(!['create','join','state'].includes(action))r.engine.command(actor,request);
+    if(action==='reset'){
+      requireThat(screen,'เฉพาะจอกลาง',403);
+      r.engine.command(actor,{...request,action:'spyCancel'});
+    }else if(!['create','join','state'].includes(action))r.engine.command(actor,request);
     return {...r.engine.state(actor),token:issued};
   }
   if(action==='invite'){
@@ -136,7 +153,11 @@ function play(request,origin){
     }
     return {left:true};
   }
-  if(!['create','join','state'].includes(action)){
+  if(action==='reset'){
+    requireThat(host,'เฉพาะจอกลาง',403);
+    requireThat(version===r.version,'สถานะเปลี่ยนแล้ว กำลังอัปเดต',409);
+    r.deck=[];r.extra=0;r.history=[];r.members.forEach(m=>m.hand=[]);r.shown=null;r.turn=0;r.phase='waiting';r.version++;
+  }else if(!['create','join','state'].includes(action)){
     requireThat(version===r.version,'สถานะเปลี่ยนแล้ว กำลังอัปเดต',409);
     if(action==='start'){
       requireThat(host && r.phase!=='playing' && r.members.length>=(r.screenToken?1:2),'รอเจ้าของห้องและผู้เล่นให้พร้อม');
