@@ -1,0 +1,362 @@
+[
+  {
+    "sheet": "roles-1.png",
+    "row": 0,
+    "column": 0,
+    "file": "night-market-1.png"
+  },
+  {
+    "sheet": "roles-1.png",
+    "row": 0,
+    "column": 1,
+    "file": "dormitory-1.png"
+  },
+  {
+    "sheet": "roles-1.png",
+    "row": 0,
+    "column": 2,
+    "file": "mookata-1.png"
+  },
+  {
+    "sheet": "roles-1.png",
+    "row": 0,
+    "column": 3,
+    "file": "school-1.png"
+  },
+  {
+    "sheet": "roles-1.png",
+    "row": 0,
+    "column": 4,
+    "file": "airport-1.png"
+  },
+  {
+    "sheet": "roles-1.png",
+    "row": 1,
+    "column": 0,
+    "file": "hospital-1.png"
+  },
+  {
+    "sheet": "roles-1.png",
+    "row": 1,
+    "column": 1,
+    "file": "temple-1.png"
+  },
+  {
+    "sheet": "roles-1.png",
+    "row": 1,
+    "column": 2,
+    "file": "train-station-1.png"
+  },
+  {
+    "sheet": "roles-1.png",
+    "row": 1,
+    "column": 3,
+    "file": "cafe-1.png"
+  },
+  {
+    "sheet": "roles-1.png",
+    "row": 1,
+    "column": 4,
+    "file": "beach-1.png"
+  },
+  {
+    "sheet": "roles-1.png",
+    "row": 2,
+    "column": 0,
+    "file": "supermarket-1.png"
+  },
+  {
+    "sheet": "roles-1.png",
+    "row": 2,
+    "column": 1,
+    "file": "cinema-1.png"
+  },
+  {
+    "sheet": "roles-1.png",
+    "row": 2,
+    "column": 2,
+    "file": "museum-1.png"
+  },
+  {
+    "sheet": "roles-1.png",
+    "row": 2,
+    "column": 3,
+    "file": "farm-1.png"
+  },
+  {
+    "sheet": "roles-1.png",
+    "row": 2,
+    "column": 4,
+    "file": "office-1.png"
+  },
+  {
+    "sheet": "roles-2.png",
+    "row": 0,
+    "column": 0,
+    "file": "night-market-2.png"
+  },
+  {
+    "sheet": "roles-2.png",
+    "row": 0,
+    "column": 1,
+    "file": "dormitory-2.png"
+  },
+  {
+    "sheet": "roles-2.png",
+    "row": 0,
+    "column": 2,
+    "file": "mookata-2.png"
+  },
+  {
+    "sheet": "roles-2.png",
+    "row": 0,
+    "column": 3,
+    "file": "school-2.png"
+  },
+  {
+    "sheet": "roles-2.png",
+    "row": 0,
+    "column": 4,
+    "file": "airport-2.png"
+  },
+  {
+    "sheet": "roles-2.png",
+    "row": 1,
+    "column": 0,
+    "file": "hospital-2.png"
+  },
+  {
+    "sheet": "roles-2.png",
+    "row": 1,
+    "column": 1,
+    "file": "temple-2.png"
+  },
+  {
+    "sheet": "roles-2.png",
+    "row": 1,
+    "column": 2,
+    "file": "train-station-2.png"
+  },
+  {
+    "sheet": "roles-2.png",
+    "row": 1,
+    "column": 3,
+    "file": "cafe-2.png"
+  },
+  {
+    "sheet": "roles-2.png",
+    "row": 1,
+    "column": 4,
+    "file": "beach-2.png"
+  },
+  {
+    "sheet": "roles-2.png",
+    "row": 2,
+    "column": 0,
+    "file": "supermarket-2.png"
+  },
+  {
+    "sheet": "roles-2.png",
+    "row": 2,
+    "column": 1,
+    "file": "cinema-2.png"
+  },
+  {
+    "sheet": "roles-2.png",
+    "row": 2,
+    "column": 2,
+    "file": "museum-2.png"
+  },
+  {
+    "sheet": "roles-2.png",
+    "row": 2,
+    "column": 3,
+    "file": "farm-2.png"
+  },
+  {
+    "sheet": "roles-2.png",
+    "row": 2,
+    "column": 4,
+    "file": "office-2.png"
+  },
+  {
+    "sheet": "roles-3.png",
+    "row": 0,
+    "column": 0,
+    "file": "night-market-3.png"
+  },
+  {
+    "sheet": "roles-3.png",
+    "row": 0,
+    "column": 1,
+    "file": "dormitory-3.png"
+  },
+  {
+    "sheet": "roles-3.png",
+    "row": 0,
+    "column": 2,
+    "file": "mookata-3.png"
+  },
+  {
+    "sheet": "roles-3.png",
+    "row": 0,
+    "column": 3,
+    "file": "school-3.png"
+  },
+  {
+    "sheet": "roles-3.png",
+    "row": 0,
+    "column": 4,
+    "file": "airport-3.png"
+  },
+  {
+    "sheet": "roles-3.png",
+    "row": 1,
+    "column": 0,
+    "file": "hospital-3.png"
+  },
+  {
+    "sheet": "roles-3.png",
+    "row": 1,
+    "column": 1,
+    "file": "temple-3.png"
+  },
+  {
+    "sheet": "roles-3.png",
+    "row": 1,
+    "column": 2,
+    "file": "train-station-3.png"
+  },
+  {
+    "sheet": "roles-3.png",
+    "row": 1,
+    "column": 3,
+    "file": "cafe-3.png"
+  },
+  {
+    "sheet": "roles-3.png",
+    "row": 1,
+    "column": 4,
+    "file": "beach-3.png"
+  },
+  {
+    "sheet": "roles-3.png",
+    "row": 2,
+    "column": 0,
+    "file": "supermarket-3.png"
+  },
+  {
+    "sheet": "roles-3.png",
+    "row": 2,
+    "column": 1,
+    "file": "cinema-3.png"
+  },
+  {
+    "sheet": "roles-3.png",
+    "row": 2,
+    "column": 2,
+    "file": "museum-3.png"
+  },
+  {
+    "sheet": "roles-3.png",
+    "row": 2,
+    "column": 3,
+    "file": "farm-3.png"
+  },
+  {
+    "sheet": "roles-3.png",
+    "row": 2,
+    "column": 4,
+    "file": "office-3.png"
+  },
+  {
+    "sheet": "roles-4.png",
+    "row": 0,
+    "column": 0,
+    "file": "night-market-4.png"
+  },
+  {
+    "sheet": "roles-4.png",
+    "row": 0,
+    "column": 1,
+    "file": "dormitory-4.png"
+  },
+  {
+    "sheet": "roles-4.png",
+    "row": 0,
+    "column": 2,
+    "file": "mookata-4.png"
+  },
+  {
+    "sheet": "roles-4.png",
+    "row": 0,
+    "column": 3,
+    "file": "school-4.png"
+  },
+  {
+    "sheet": "roles-4.png",
+    "row": 0,
+    "column": 4,
+    "file": "airport-4.png"
+  },
+  {
+    "sheet": "roles-4.png",
+    "row": 1,
+    "column": 0,
+    "file": "hospital-4.png"
+  },
+  {
+    "sheet": "roles-4.png",
+    "row": 1,
+    "column": 1,
+    "file": "temple-4.png"
+  },
+  {
+    "sheet": "roles-4.png",
+    "row": 1,
+    "column": 2,
+    "file": "train-station-4.png"
+  },
+  {
+    "sheet": "roles-4.png",
+    "row": 1,
+    "column": 3,
+    "file": "cafe-4.png"
+  },
+  {
+    "sheet": "roles-4.png",
+    "row": 1,
+    "column": 4,
+    "file": "beach-4.png"
+  },
+  {
+    "sheet": "roles-4.png",
+    "row": 2,
+    "column": 0,
+    "file": "supermarket-4.png"
+  },
+  {
+    "sheet": "roles-4.png",
+    "row": 2,
+    "column": 1,
+    "file": "cinema-4.png"
+  },
+  {
+    "sheet": "roles-4.png",
+    "row": 2,
+    "column": 2,
+    "file": "museum-4.png"
+  },
+  {
+    "sheet": "roles-4.png",
+    "row": 2,
+    "column": 3,
+    "file": "farm-4.png"
+  },
+  {
+    "sheet": "roles-4.png",
+    "row": 2,
+    "column": 4,
+    "file": "office-4.png"
+  }
+]
