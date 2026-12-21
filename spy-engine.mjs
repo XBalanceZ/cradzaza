@@ -34,18 +34,10 @@ export function createSpyEngine({code,now=Date.now,pick=randomInt}={}){
     phase='waiting';
   }
 
-  function resolveFinal(){
-    const counts=new Map();
-    for(const id of round.vote.ballots.values()){
-      if(id!==null) counts.set(id,(counts.get(id)??0)+1);
-    }
-    let leader=null, best=0;
-    for(const [id,count] of counts){
-      if(count>best){leader=id;best=count}
-      else if(count===best)leader=null;
-    }
-    if(!leader)return finish('survived');
-    finish(leader===round.spyId?'caught':'wrongAccusation');
+  function startFinalVote(time){
+    Object.assign(round,{stage:'finalVote',deadline:time+30000,
+      askerId:null,answererId:null,blockedId:null,
+      vote:{ballots:new Map()}});
   }
 
   function discussing(){
@@ -53,12 +45,25 @@ export function createSpyEngine({code,now=Date.now,pick=randomInt}={}){
   }
 
   function canAccuse(id){
-    return discussing() && round.roles.has(id) && !round.accusedBy.has(id);
+    return round?.roles.has(id) && discussing() && !round.accusedBy.has(id);
   }
 
   function canVote(id){
-    return !!round?.vote && round.roles.has(id) &&
-      id!==round.vote.targetId && !round.vote.ballots.has(id);
+    return ['voting','finalVote'].includes(round?.stage) && round.roles.has(id) &&
+      !round.vote.ballots.has(id) &&
+      (round.stage==='finalVote' || id!==round.vote.targetId);
+  }
+
+  function resolveFinalVote(){
+    const counts=new Map();
+    for(const targetId of round.vote.ballots.values()){
+      if(targetId) counts.set(targetId,(counts.get(targetId)||0)+1);
+    }
+    const best=Math.max(0,...counts.values());
+    const leaders=[...counts].filter(([,count])=>count===best && count>0);
+    if(leaders.length!==1) return finish('survived');
+    const [targetId]=leaders[0];
+    return finish(targetId===round.spyId?'caught':'wrongAccusation');
   }
 
   function resolveVote(time){
@@ -76,9 +81,8 @@ export function createSpyEngine({code,now=Date.now,pick=randomInt}={}){
     // Anchor each transition to its deadline even after a long polling gap.
     while(round && round.deadline!==null && time>=round.deadline){
       if(round.stage==='voting') resolveVote(round.deadline);
-      else if(round.stage==='finalVote') resolveFinal();
-      else Object.assign(round,{stage:'finalVote',deadline:round.deadline+30000,
-        vote:{ballots:new Map()},askerId:null,answererId:null,blockedId:null});
+      else if(round.stage==='finalVote') resolveFinalVote();
+      else startFinalVote(round.deadline);
       version++;
     }
     return time;
@@ -103,7 +107,7 @@ export function createSpyEngine({code,now=Date.now,pick=randomInt}={}){
 
   function start(minutes=8){
     check(!round && members.size>=3,400);
-    check([3,5,8,10,15].includes(minutes),400);
+    check([0.5,3,5,8,10,15].includes(minutes),400);
     const ids=[...members.keys()];
     const location=spy.locations[pick(spy.locations.length)];
     const spyId=ids[pick(ids.length)];
@@ -164,21 +168,21 @@ export function createSpyEngine({code,now=Date.now,pick=randomInt}={}){
         round.deadline=time+30000;
         break;
       case 'spyVote':
-        check(round?.stage==='voting' && canVote(actor));
+        check(canVote(actor));
         check(typeof request.agree==='boolean' || request.agree===null,400);
         round.vote.ballots.set(actor,request.agree);
         if(round.vote.ballots.size===round.roles.size-1) resolveVote(time);
+        break;
+      case 'spyFinalVote':
+        check(round?.stage==='finalVote' && canVote(actor));
+        check(Object.hasOwn(request,'targetId') && (targetId===null || (round.roles.has(targetId) && targetId!==actor)),400);
+        round.vote.ballots.set(actor,targetId);
+        if(round.vote.ballots.size===round.roles.size) resolveFinalVote();
         break;
       case 'spyGuess':
         check((discussing() || round?.stage==='finalVote') && actor===round.spyId);
         check(spy.locations.some(location=>location.id===request.locationId),400);
         finish(request.locationId===round.locationId?'correctGuess':'wrongGuess');
-        break;
-      case 'spyFinalVote':
-        check(round?.stage==='finalVote' && canVote(actor));
-        check(targetId===null || (targetId!==actor && round.roles.has(targetId)),400);
-        round.vote.ballots.set(actor,targetId);
-        if(round.vote.ballots.size===round.roles.size)resolveFinal();
         break;
       case 'spyCancel':
         check(actor===-1 && round);
@@ -202,9 +206,9 @@ export function createSpyEngine({code,now=Date.now,pick=randomInt}={}){
       deadline:round?.deadline??null,askerId:round?.askerId??null,
       answererId:round?.answererId??null,blockedId:round?.blockedId??null,
       history:structuredClone(history),
-      vote:round?.stage==='finalVote'?{castCount:vote.ballots.size,eligibleCount:round.roles.size}:
-        vote?{accuserId:vote.accuserId,targetId:vote.targetId,
-        castCount:vote.ballots.size,eligibleCount:round.roles.size-1}:null,
+      vote:vote?(round.stage==='finalVote'?{castCount:vote.ballots.size,eligibleCount:round.roles.size}:
+        {accuserId:vote.accuserId,targetId:vote.targetId,
+          castCount:vote.ballots.size,eligibleCount:round.roles.size-1}):null,
       players:[...members.values()].map(({id,name,score})=>({
         id,name,score,active:round?.roles.has(id)??false
       })),

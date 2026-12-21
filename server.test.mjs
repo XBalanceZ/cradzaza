@@ -67,6 +67,9 @@ test('spy enforces minimum, cancellation and round identity',()=>{
   assert.throws(()=>g.command(-1,g.request('start')),{status:400});
   g.join('สาม');
   assert.throws(()=>g.command(-1,g.request('start',{durationMinutes:9})),{status:400});
+  g.command(-1,g.request('start',{durationMinutes:0.5}));
+  assert.equal(g.state(-1).durationMinutes,0.5);
+  g.command(-1,g.request('spyCancel'));
   g.command(-1,g.request('start'));
   const late=g.join('สี่');
   assert.throws(()=>g.command(late,g.request('spyCancel')),{status:403});
@@ -77,7 +80,7 @@ test('spy enforces minimum, cancellation and round identity',()=>{
   g.leave('p2');
   assert.equal(g.state(-1).phase,'waiting');
   assert.equal(g.state('p1').private,undefined);
-  assert.equal(g.state(-1).roundId,2);
+  assert.equal(g.state(-1).roundId,3);
   assert.deepEqual(g.state(-1).history,[]);
 });
 
@@ -103,7 +106,7 @@ test('preview keeps roles untimed until the display starts the clock once',()=>{
 });
 
 test('spy server deadline takes precedence over answers and polling',()=>{
-  for(const durationMinutes of [3,5,8,10,15]){
+  for(const durationMinutes of [0.5,3,5,8,10,15]){
     const g=spyRoom();
     g.command(-1,g.request('start',{durationMinutes}));
     g.command(-1,g.request('spyStartTimer'));
@@ -113,12 +116,13 @@ test('spy server deadline takes precedence over answers and polling',()=>{
     g.setTime(end-1);
     assert.equal(g.state(-1).stage,'answering');
     g.setTime(end);
-    if(durationMinutes===3) assert.throws(()=>g.command('p2',answer),{status:409});
+    if(durationMinutes===0.5) assert.throws(()=>g.command('p2',answer),{status:409});
     else g.setTime(end+2000);
     const state=g.state(-1);
-    assert.equal(state.stage,'finalNomination');
-    assert.equal(state.nomineeTurnId,'p1');
-    assert.equal(state.deadline,end+20000);
+    assert.equal(state.stage,'finalVote');
+    assert.equal(state.vote.castCount,0);
+    assert.equal(state.vote.eligibleCount,3);
+    assert.equal(state.deadline,end+30000);
     assert.equal(state.answererId,null);
     assert.equal(g.state(-1).version,answer.version+1);
   }
@@ -179,10 +183,12 @@ test('abstention counts as a private response but never as approval',()=>{
   assert.equal(g.state(-1).stage,'asking');
   assert.deepEqual(g.state(-1).history,[]);
   g.setTime(481000);
-  g.send('p1','spyAccuse',{targetId:'p2'});
-  g.send('p3','spyVote',{agree:true});
-  g.send('p4','spyVote',{agree:null});
-  assert.equal(g.state(-1).nomineeTurnId,'p2');
+  assert.equal(g.state(-1).stage,'finalVote');
+  g.send('p1','spyFinalVote',{targetId:'p2'});
+  g.send('p2','spyFinalVote',{targetId:'p1'});
+  g.send('p3','spyFinalVote',{targetId:null});
+  g.send('p4','spyFinalVote',{targetId:null});
+  assert.equal(g.state(-1).phase,'finished');
 });
 
 test('spy voting hides ballots, excludes late arrivals and retries stale votes safely',()=>{
@@ -211,7 +217,7 @@ test('spy voting hides ballots, excludes late arrivals and retries stale votes s
   assert.deepEqual(end.players.map(p=>p.score),[0,2,1,1,0]);
 });
 
-test('failed vote restores the answer and remaining time, final turn has its own right',()=>{
+test('failed vote restores the answer and remaining time before group vote',()=>{
   const g=playingSpy();
   g.send('p1','spyAsk',{targetId:'p2'});
   g.setTime(480000);
@@ -225,21 +231,19 @@ test('failed vote restores the answer and remaining time, final turn has its own
   assert.equal(resumed.private.canAccuse,false);
   assert.throws(()=>g.send('p1','spyAccuse',{targetId:'p3'}),{status:403});
   g.setTime(491000);
-  assert.equal(g.state('p1').private.canAccuse,true);
-  assert.throws(()=>g.send('p2','spySkip'),{status:403});
+  assert.equal(g.state('p1').stage,'finalVote');
   assert.throws(()=>g.send('p2','spyGuess',{locationId:'cafe'}),{status:403});
-  g.send('p1','spyAccuse',{targetId:'p2'});
-  g.send('p3','spyVote',{agree:true});
-  const [result]=g.state(-1).history;
-  assert.equal(result.reason,'wrongAccusation');
-  assert.deepEqual(result.points,{p1:4,p2:0,p3:0});
+  g.send('p1','spyFinalVote',{targetId:'p2'});
+  g.send('p2','spyFinalVote',{targetId:'p1'});
+  g.send('p3','spyFinalVote',{targetId:'p1'});
+  assert.equal(g.state(-1).history[0].reason,'caught');
 });
 
-test('spy can guess during another final nomination before a vote starts',()=>{
+test('spy can guess during group vote before it resolves',()=>{
   for(const locationId of ['night-market','cafe']){
     const g=playingSpy();
     g.setTime(501000);
-    assert.equal(g.state(-1).nomineeTurnId,'p2');
+    assert.equal(g.state(-1).stage,'finalVote');
     const accuse=g.request('spyAccuse',{targetId:'p1'});
     g.send('p1','spyGuess',{locationId});
     assert.throws(()=>g.command('p2',accuse),{status:409});
@@ -247,27 +251,45 @@ test('spy can guess during another final nomination before a vote starts',()=>{
   }
 });
 
-test('vote deadline beats late ballot, final skips and missed polls award survival once',()=>{
-  const g=playingSpy();
-  g.send('p2','spyAccuse',{targetId:'p1'});
-  const yes=g.request('spyVote',{agree:true});
-  g.setTime(31000);
-  assert.throws(()=>g.command('p3',yes),{status:409});
-  assert.equal(g.state(-1).deadline,511000);
-  g.setTime(511000);
-  g.send('p1','spySkip');
-  g.send('p2','spyAccuse',{targetId:'p1'});
-  g.setTime(541000);
-  assert.equal(g.state(-1).nomineeTurnId,'p3');
-  g.send('p3','spySkip');
-  const result=g.state(-1);
-  assert.equal(result.history[0].reason,'survived');
-  assert.deepEqual(result.history[0].points,{p1:2,p2:0,p3:0});
+test('group vote counts plurality and ties or timeout award survival once',()=>{
+  const g=spyRoom();
+  g.send=(actor,action,fields)=>g.command(actor,g.request(action,fields));
   g.send(-1,'start');
   g.send(-1,'spyStartTimer');
-  g.setTime(2000000);
-  assert.equal(g.state(-1).history.length,2);
-  assert.equal(g.state(-1).players[0].score,4);
+  g.setTime(481000);
+  assert.equal(g.state(-1).stage,'finalVote');
+  g.send('p1','spyFinalVote',{targetId:'p3'});
+  g.send('p2','spyFinalVote',{targetId:'p3'});
+  assert.deepEqual(g.state(-1).vote,{castCount:2,eligibleCount:3});
+  g.send('p3','spyFinalVote',{targetId:'p1'});
+  assert.equal(g.state(-1).history[0].reason,'wrongAccusation');
+  g.send(-1,'start');
+  g.send(-1,'spyStartTimer');
+  g.setTime(960999);
+  assert.equal(g.state(-1).stage,'asking');
+  g.setTime(961000);
+  assert.equal(g.state(-1).stage,'finalVote');
+  assert.equal(g.state('p1').private.canVote,true);
+  g.send('p1','spyFinalVote',{targetId:null});
+  assert.equal(g.state('p1').private.canVote,false);
+  assert.equal(g.state('p1').vote.castCount,1);
+  assert.throws(()=>g.send('p1','spyFinalVote',{targetId:'p2'}),{status:403});
+  g.setTime(991000);
+  assert.equal(g.state(-1).history[1].reason,'survived');
+  assert.deepEqual(g.state(-1).history[1].points,{p1:2,p2:0,p3:0});
+});
+
+test('shared screen renders group vote without accusation fields',()=>{
+  const source=readFileSync(new URL('./online.js',import.meta.url),'utf8');
+  const start=source.indexOf("}else if(s.stage==='finalVote'){");
+  const normalVote=source.indexOf('}else if(s.vote){',start);
+  assert.ok(start>=0 && normalVote>start);
+  const groupVoteBranch=source.slice(start,normalVote);
+  assert.match(groupVoteBranch,/ทุกคนโหวตพร้อมกัน/);
+  assert.match(groupVoteBranch,/s\.vote\.castCount/);
+  assert.doesNotMatch(groupVoteBranch,/s\.vote\.accuserId|s\.vote\.targetId/);
+  assert.match(source,/s\.stage==='finalVote' && s\.vote && !role\.canVote/);
+  assert.match(source,/โหวตแล้ว · รอผลรวม/);
 });
 
 test('spy catalog matches browser registration and role artwork',()=>{

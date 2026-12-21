@@ -20,19 +20,19 @@ phase/stage เริ่ม waiting/null ระหว่างเล่น phase
 
 | คำสั่ง | ผู้สั่งและผล |
 |---|---|
-| start(durationMinutes) | จอกลางจาก waiting หรือ finished มีสมาชิกอย่างน้อย 3 คน เลือก 3/5/8/10/15 ค่าเริ่มต้น 8 แจกบทบาท เข้า playing/preview ส่ง durationMinutes โดย deadline และ askerId เป็น null คงคะแนนกับประวัติ |
+| start(durationMinutes) | จอกลางจาก waiting หรือ finished มีสมาชิกอย่างน้อย 3 คน เลือก 0.5 (30 วินาทีสำหรับทดสอบ)/3/5/8/10/15 ค่าเริ่มต้น 8 แจกบทบาท เข้า playing/preview ส่ง durationMinutes โดย deadline และ askerId เป็น null คงคะแนนกับประวัติ |
 | spyStartTimer | เฉพาะจอกลางใน preview เริ่ม asking ครั้งเดียว สุ่ม askerId จากผู้ร่วมรอบเดิม ตั้ง deadline จากเวลาที่รับคำสั่ง ไม่แจกซ้ำ |
 | spyAsk(targetId) | askerId ใน asking เลือกผู้ร่วมรอบ ยกเว้นตัวเองและ blockedId ตั้ง answererId เข้า answering |
 | spyAnswer | answererId ยืนยันแล้วเป็นผู้ถามใหม่ ตั้ง blockedId เป็นผู้ถามเก่า ล้าง answererId กลับ asking โดยคงเวลา |
-| spyAccuse(targetId) | ช่วง asking/answering ใครในรอบก็กล่าวหาคนอื่นได้ครั้งเดียว เก็บเวลาเหลือและคิว เข้า voting หรือใช้ตอน finalNomination ตามคิวแยกจากสิทธิ์ปกติ |
+| spyAccuse(targetId) | ช่วง asking/answering ใครในรอบก็กล่าวหาคนอื่นได้ครั้งเดียว เก็บเวลาเหลือและคิว เข้า voting |
 | spyVote(agree) | true เห็นด้วย, false ไม่เห็นด้วย, null งดออกเสียง ต้องส่งค่าเสมอ ตอบได้ครั้งเดียวใน 30 วินาที ทุกคำตอบรวมใน castCount แต่ต้องเป็น true ครบทุกเสียงจึงผ่าน |
-| spyGuess(locationId) | สายลับช่วง asking/answering/finalNomination เลือกจากรายการได้ครั้งเดียวแล้วเฉลยทันที ไม่จำกัดคิวเสนอชื่อ |
-| spySkip | เฉพาะ nomineeTurnId ใน finalNomination เลื่อนไปคนต่อไป |
+| spyFinalVote(targetId) | ทุกคนในรอบเลือกผู้เล่นอื่นหรือ null เพื่องดออกเสียง ได้คนละครั้งใน finalVote 30 วินาที เก็บบัตรลับบนเซิร์ฟเวอร์ |
+| spyGuess(locationId) | สายลับช่วง asking/answering/finalVote เลือกจากรายการได้ครั้งเดียวแล้วเฉลยทันที |
 | spyCancel | จอกลางยืนยันยกเลิกระหว่าง playing กลับ waiting ล้างข้อมูลรอบ ไม่เพิ่มคะแนนหรือประวัติ |
 
-เมื่อหมดเวลาถามตอบ ให้เสนอชื่อทีละคนตามลำดับเข้าห้องในรอบ คนละ 20 วินาที หมดเวลาเท่ากับข้าม หากครบแล้วยังไม่มีมติให้สายลับชนะ
+เมื่อหมดเวลาถามตอบ เข้า finalVote 30 วินาที ทุกคนเลือกผู้ต้องสงสัยหรืองดออกเสียงพร้อมกัน หากทุกคนตอบก่อนให้เฉลยทันที นับคะแนนรวม ผู้ได้คะแนนสูงสุดเพียงคนเดียวถูกกล่าวหา ถ้าเป็นสายลับพลเรือนชนะ ถ้าเป็นพลเรือนสายลับชนะ คะแนนเสมอหรือไม่มีคะแนนให้สายลับรอด เมื่อหมดเวลาใช้บัตรที่ส่งแล้วและถือผู้ที่ยังไม่ตอบว่างดออกเสียง
 
-ระหว่าง voting ส่ง vote={accuserId,targetId,castCount,eligibleCount} นับผู้กล่าวหาเป็นเห็นด้วยหนึ่งเสียงแล้ว ตัดผู้ถูกกล่าวหาออก รอครบหรือหมดเวลา เสียงขาดถือว่าไม่เห็นด้วย ถ้าเห็นด้วยทุกเสียงให้เฉลย หากไม่ผ่านให้คืนคิวและตั้ง deadline ใหม่จากเวลาเหลือ หรือไปผู้เสนอชื่อถัดไปเมื่อเป็นโหวตสุดท้าย
+ระหว่าง voting ส่ง vote={accuserId,targetId,castCount,eligibleCount} นับผู้กล่าวหาเป็นเห็นด้วยหนึ่งเสียงแล้ว ตัดผู้ถูกกล่าวหาออก รอครบหรือหมดเวลา เสียงขาดถือว่าไม่เห็นด้วย ถ้าเห็นด้วยทุกเสียงให้เฉลย หากไม่ผ่านให้คืนคิวและตั้ง deadline ใหม่จากเวลาเหลือ ระหว่าง finalVote ส่งเฉพาะจำนวนบัตรแล้วห้ามเปิดว่าใครเลือกใคร
 
 เมื่อเฉลย บันทึก history หนึ่งครั้งต่อ roundId รูปแบบ {roundId,locationId,spyId,winner,reason,points} โดย winner เป็น spy หรือ civilians และ points เป็นแผนที่รหัสผู้เล่นกับแต้มที่เพิ่ม ส่งเฉพาะรอบที่จบแล้วทุกจอ ห้ามเผยบัตรลงเสียง
 
@@ -74,7 +74,6 @@ phase/stage เริ่ม waiting/null ระหว่างเล่น phase
   "answererId": null,
   "blockedId": null,
   "vote": null,
-  "nomineeTurnId": null,
   "history": [],
   "you": -1
 }
@@ -107,7 +106,6 @@ phase/stage เริ่ม waiting/null ระหว่างเล่น phase
   "answererId": null,
   "blockedId": null,
   "vote": null,
-  "nomineeTurnId": null,
   "history": [],
   "you": "p1",
   "private": {
@@ -148,7 +146,6 @@ phase/stage เริ่ม waiting/null ระหว่างเล่น phase
   "answererId": null,
   "blockedId": null,
   "vote": null,
-  "nomineeTurnId": null,
   "history": [],
   "you": "p2",
   "private": {
@@ -186,7 +183,6 @@ phase/stage เริ่ม waiting/null ระหว่างเล่น phase
   "answererId": null,
   "blockedId": null,
   "vote": null,
-  "nomineeTurnId": null,
   "history": [],
   "you": "p4"
 }
