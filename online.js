@@ -90,6 +90,9 @@
     const mine=s.turn===s.you;
     $('table').classList.toggle('live',!!active);
     $('table').classList.toggle('bigScreen',screen);
+    $('playerCount').hidden=!screen;
+    $('playerCount').textContent='ผู้เล่น · '+s.names.length+' คน';
+    $('roomRules').hidden=false;
     $('stageLive').hidden=!active;
     $('depart').textContent=screen?'ปิดห้อง':'ออกจากห้อง';
     $('pass').hidden=!active||(!screen&&!mine)||!s.revealed;
@@ -123,11 +126,13 @@
     $('roomTitle').textContent=games[s.mode].title;
     $('members').textContent=s.names.map((n,i)=>n+(i===s.you?' (คุณ)':'')+(i===0&&!s.display?' ♛':'')).join('　·　');
     const waiting=s.phase==='waiting',playing=s.phase==='playing';
+    $('table').classList.toggle('started',!waiting);
     const host=s.display?s.you===-1:s.you===0;
     const showQR=host && (waiting || s.display);
-    $('logOpen').hidden=!s.display||waiting;
+    $('logOpen').hidden=waiting&&s.you!==-1;
     const count=s.history?.length??s.hand.length;
-    $('logOpen').textContent=(s.you===-1?'ประวัติไพ่ทั้งวง':'ประวัติไพ่ของฉัน')+' · '+count;
+    $('logOpen').textContent='ประวัติไพ่ · '+count;
+    $('logOpen').setAttribute('aria-label',s.you===-1?'ประวัติไพ่ทั้งวง':'ประวัติไพ่ของฉัน');
     if($('roundLog').open){
       if(waiting || !count)$('roundLog').close();
       else if(count!==(previous?.history?.length??previous?.hand.length))fillLog();
@@ -164,6 +169,7 @@
     });
   }
   $('logOpen').onclick=()=>{fillLog();$('roundLog').showModal()};
+  $('roomRules').onclick=()=>{if(state)modal(games[state.mode].rules)};
   $('roundLog').onclose=()=>$('logCards').replaceChildren();
   function exit(){
     if($('roundLog').open)$('roundLog').close();

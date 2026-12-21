@@ -63,7 +63,7 @@ const parse=(s,y)=>s.split('\n').map(l=>{const[n,t]=l.split('|');return{n,t,y}})
 const CARDS=[...parse(YELLOW,true),...parse(PURPLE,false)];
 
   const game={
-    title:'ไพ่เอื้องาม',
+    title:'ไพ่เอื้องงาม',
     cards:CARDS,
     intro:'เติมแก้วให้พร้อม',
     rules:'<h2>กติกา</h2><p>ผลัดกันจั่วคนละใบ</p><ul><li class="y">สีเหลือง 18 ใบ: คีพลุคจนกว่าจะจั่วได้ใบเหลืองใหม่ หลุดโดน 1 ช็อต</li><li>สีม่วง 42 ใบ: จั่วปุ๊บทำปั๊บ ไม่ทำหรือแพ้โดน 1 ช็อต</li></ul><p>ใครไม่ไหว ใช้น้ำแทนช็อตได้</p>',

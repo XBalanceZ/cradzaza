@@ -9,7 +9,7 @@
 <div class="games" role="group" aria-label="เลือกเกม">
 <button data-game="party" aria-pressed="true">
 <span class="art"><span class="fan"><span class="back"></span><span class="back"></span><span class="back"></span></span></span>
-<strong>ไพ่เอื้องาม</strong>สวมบทบาทและทำภารกิจ · 60 ใบ</button>
+<strong>ไพ่เอื้องงาม</strong>สวมบทบาทและทำภารกิจ · 60 ใบ</button>
 <button data-game="choice" aria-pressed="false">
 <span class="art choice"><i>A</i><i>B</i></span>
 <strong>เลือกได้แค่อย่างเดียว</strong>เลือกหนึ่งข้อแล้วบอกเหตุผล · 20 ใบ</button>
@@ -25,6 +25,12 @@
 <button id="join">เข้าห้อง</button><button id="backHome">‹ เลือกเกม</button>
 </section>
 <section id="table" hidden>
+<nav id="roomTools" aria-label="เครื่องมือห้อง">
+<button id="depart">ออกจากห้อง</button>
+<button id="roomRules" hidden>ⓘ ดูกติกาเกม</button>
+<button id="logOpen" hidden>ประวัติไพ่</button>
+</nav>
+<p id="playerCount" hidden></p>
 <h1 id="roomTitle"></h1><span id="codeLabel">รหัสห้อง</span><b id="roomCode"></b>
 <section id="invite" hidden>
 <strong>สแกนเพื่อเข้าห้อง</strong>
@@ -46,18 +52,16 @@
 <ul id="private" hidden></ul><p id="personal"></p>
 <button id="peek">เปิดดูไพ่ของฉัน</button></div>
 <button id="take" hidden class="main">จั่วไพ่ส่วนตัว</button>
-<button id="logOpen" hidden>ประวัติไพ่</button>
 <dialog id="roundLog" aria-labelledby="logTitle">
 <form method="dialog"><h2 id="logTitle">ประวัติไพ่</h2><button>ปิด</button></form>
 <ol id="logCards"></ol>
 </dialog>
-<button id="depart">ออกจากห้อง</button>
 </section>
 <p id="notice" role="status"></p><button id="forget">กลับหน้าแรก</button>
 </main>
 <div id="cut" hidden role="button" tabindex="0" aria-label="ข้ามคัดซีน"></div>
 <main id="game" class="screen" hidden style="gap:10px;height:100%">
-<header><button class="leave">‹ เลือกเกม</button><b id="title">ไพ่เอื้องาม</b><span id="count" aria-live="polite"></span><button id="reset">สับไพ่เริ่มใหม่</button><button class="mute"></button></header>
+<header><button class="leave">‹ เลือกเกม</button><b id="title">ไพ่เอื้องงาม</b><span id="count" aria-live="polite"></span><button id="reset">สับไพ่เริ่มใหม่</button><button class="mute"></button></header>
 <div class="stage"><div class="wrap" id="wrap"><div class="burst"></div><div class="tilt" id="tilt"><div class="flip" id="flip"><div class="face"><div class="back">🎄</div></div><div class="face front"><small id="kind"></small><div class="body"><h2 id="name"></h2><p id="text"></p></div><small id="rule"></small></div></div></div></div></div>
 <button class="main" id="draw">จั่วใบต่อไป</button><div><button id="rules">เปิดดูกติกา</button> <button id="hist">ประวัติไพ่ที่เปิด</button></div></main>
 <main id="end" class="screen" hidden><h1>หมดกองแล้ว!</h1><p id="sum"></p><button class="main" id="again">สับกองเล่นอีกรอบ</button><button class="leave">เลือกเกมอื่น</button><button id="hist2">ประวัติไพ่ที่เปิด</button><button class="mute"></button></main>
