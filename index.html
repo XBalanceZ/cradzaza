@@ -1,120 +1,191 @@
-<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>เปิดไพ่ที่เอื้องงาม</title>
-<meta name="claude:search" content="เกมไพ่ปาร์ตี้ดื่มธีมคริสต์มาสภาษาไทยสำหรับผู้ใหญ่ กดจั่วไพ่คาแรคเตอร์และไพ่ท้าทาย 60 ใบ มีเพลง กติกา และประวัติไพ่">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;700&family=Plus+Jakarta+Sans:wght@600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css"></head><body>
-<main id="home" class="screen"><div class="lights" aria-hidden="true"></div>
-<section class="lobby">
-<small>✦　CRADZAZA　 /　 PARTY CLUB　✦</small>
-<h1>คืนนี้เล่นอะไรดี?</h1>
-<div class="games" role="group" aria-label="เลือกเกม">
-<button data-game="party" aria-pressed="true">
-<span class="art"><span class="fan"><span class="back"></span><span class="back"></span><span class="back"></span></span></span>
-<strong>ไพ่เอื้องงาม</strong>สวมบทบาทและทำภารกิจ · 60 ใบ</button>
-<button data-game="choice" aria-pressed="false">
-<span class="art choice"><i>A</i><i>B</i></span>
-<strong>เลือกได้แค่อย่างเดียว</strong>เลือกหนึ่งข้อแล้วบอกเหตุผล · 20 ใบ</button>
-<button data-game="spy" aria-pressed="false">
-<span class="art spyArt"></span>
-<strong>เกมตายสปายฟอล</strong>จับสายลับ · จอกลาง + มือถือ 3 คนขึ้นไป</button>
-</div>
-<button class="main" id="start">เล่นบนเครื่องเดียว　→</button>
-<button id="screenHost">จอกลาง iPad · สร้างห้องพร้อม QR</button>
-</section></main>
-<main id="online" class="screen" hidden>
-<section id="entry">
-<h1>เข้าห้อง</h1><p>ใส่ชื่อของคุณเพื่อเข้าร่วมเกม</p>
-<input id="nickname" placeholder="ชื่อของคุณ" maxlength="20" aria-label="ชื่อของคุณ">
-<input id="joinCode" aria-label="รหัสห้อง" placeholder="รหัสห้อง 8 ตัว" maxlength="8" autocomplete="off">
-<button id="join">เข้าห้อง</button><button id="backHome">‹ เลือกเกม</button>
-</section>
-<section id="table" hidden>
-<nav id="roomTools" aria-label="เครื่องมือห้อง">
-<button id="spyMenuOpen" hidden aria-label="เมนูและคะแนน" aria-haspopup="dialog">☰</button>
-<button id="depart">ออกจากห้อง</button>
-<button id="roomRules" hidden>ⓘ ดูกติกาเกม</button>
-<button id="logOpen" hidden>ประวัติไพ่</button>
-</nav>
-<p id="playerCount" hidden></p>
-<h1 id="roomTitle"></h1><span id="codeLabel">รหัสห้อง</span><b id="roomCode"></b>
-<section id="invite" hidden>
-<strong>สแกนเพื่อเข้าห้อง</strong>
-<canvas id="qr" role="img" aria-label="QR Code สำหรับเข้าห้อง" hidden></canvas>
-<small id="inviteHint"></small>
-<button id="copyInvite" hidden>คัดลอกลิงก์ห้อง</button>
-</section>
-<p id="members"></p><strong id="roomStatus" aria-live="polite"></strong>
-<div id="stageLive" hidden>
-<p id="cue"></p>
-<button id="liveCard" aria-label="เปิดไพ่บนจอกลาง" disabled>
-<span class="back"></span>
-<span id="liveFace" hidden><small id="liveKind"></small><strong id="liveTitle"></strong><span id="liveText"></span><small id="liveRule"></small></span>
-</button>
-<button class="main" id="pass" hidden>ส่งคิวถัดไป →</button>
-</div>
-<div id="spyBoard" hidden>
-<div id="spyFocus">
-<img id="spyArt" alt="" src="output/imagegen/spyfall/cropped/card-back.png">
-<div><small id="spyRound"></small>
-<div id="spyClock" role="timer"></div>
-<h2 id="spyCue" aria-live="polite"></h2><p id="spyDetail"></p></div>
-</div>
-<button id="spyStartTimer" class="main" hidden>เริ่มจับเวลา</button>
-<div id="spyResults" hidden>
-<h3>คะแนนรอบนี้ · คะแนนสะสม</h3>
-<ul id="spyFinalScores" class="spyRanking"></ul>
-</div>
-<div id="spyControls">
-<label id="spyDuration">เวลาถามตอบ
-<select id="spyMinutes"><option>1</option><option>3</option><option>5</option><option selected>8</option><option>10</option><option>15</option></select> นาที</label>
-</div>
-<div id="spyPhone" hidden>
-<button id="spyPeek" aria-pressed="false">
-<span id="spyBack"><img src="output/imagegen/spyfall/cropped/card-back.png" alt=""><span>แตะเพื่อดูบทบาท</span></span>
-<span id="spySecretBody" hidden></span>
-</button>
-<div id="spyGuessOptions"></div>
-<p id="spyRetry" role="status"></p>
-<div id="spyActions"></div>
-</div>
-<h3 id="spyCount"></h3>
-</div>
-<button id="begin" hidden class="main">เริ่มเกม</button>
-<div id="mine" hidden><div id="cover"><div class="back"></div></div>
-<ul id="private" hidden></ul><p id="personal"></p>
-<button id="peek">เปิดดูไพ่ของฉัน</button></div>
-<button id="take" hidden class="main">จั่วไพ่ส่วนตัว</button>
-<dialog id="spyMenu" aria-labelledby="spyMenuTitle">
-<form method="dialog"><h2 id="spyMenuTitle">ตารางคะแนน</h2><button>ปิด</button></form>
-<ul id="spyScores" class="spyRanking"></ul>
-<details id="spyPlaces"><summary>สถานที่ทั้งหมด</summary><p></p></details>
-<div id="spyInviteSlot"></div>
-<div id="spyMenuTools">
-<button id="spyRulesMenu">กติกา</button><button id="spyHistoryMenu">ประวัติ</button>
-<button id="spyCancel">ยกเลิกรอบ</button><button id="spyExitMenu">ออกจากห้อง</button>
-</div>
-</dialog>
-<dialog id="roundLog" aria-labelledby="logTitle">
-<form method="dialog"><h2 id="logTitle">ประวัติไพ่</h2><button>ปิด</button></form>
-<ol id="logCards"></ol>
-</dialog>
-</section>
-<p id="notice" role="status"></p><button id="forget">กลับหน้าแรก</button>
-</main>
-<div id="cut" hidden role="button" tabindex="0" aria-label="ข้ามคัดซีน"></div>
-<main id="game" class="screen" hidden style="gap:10px;height:100%">
-<header><button class="leave">‹ เลือกเกม</button><b id="title">ไพ่เอื้องงาม</b><span id="count" aria-live="polite"></span><button id="reset">สับไพ่เริ่มใหม่</button><button class="mute"></button></header>
-<div class="stage"><div class="wrap" id="wrap"><div class="burst"></div><div class="tilt" id="tilt"><div class="flip" id="flip"><div class="face"><div class="back">🎄</div></div><div class="face front"><small id="kind"></small><div class="body"><h2 id="name"></h2><p id="text"></p></div><small id="rule"></small></div></div></div></div></div>
-<button class="main" id="draw">จั่วใบต่อไป</button><div><button id="rules">เปิดดูกติกา</button> <button id="hist">ประวัติไพ่ที่เปิด</button></div></main>
-<main id="end" class="screen" hidden><h1>หมดกองแล้ว!</h1><p id="sum"></p><button class="main" id="again">สับกองเล่นอีกรอบ</button><button class="leave">เลือกเกมอื่น</button><button id="hist2">ประวัติไพ่ที่เปิด</button><button class="mute"></button></main>
-<button id="mobileTools" aria-label="เมนูเกม" aria-haspopup="dialog" aria-controls="toolMenu">☰</button>
-<dialog id="toolMenu" aria-labelledby="toolTitle">
-<form method="dialog"><h2 id="toolTitle">เมนูเกม</h2><button>ปิด</button></form>
-<div id="toolItems"></div>
-</dialog>
-<dialog id="dlg"><div id="dbody"></div><form method="dialog" style="text-align:right"><button>ปิด</button></form></dialog>
-<script src="games/party.js"></script>
-<script src="games/choice.js"></script>
-<script src="games/spy.js"></script>
-<script src="app.js"></script>
-<script src="online.js"></script>
-</body></html>
+<!doctype html>
+<html lang="th">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <title>เปิดไพ่ที่เอื้องงาม</title>
+    <meta name="claude:search"
+        content="เกมไพ่ปาร์ตี้ดื่มธีมคริสต์มาสภาษาไทยสำหรับผู้ใหญ่ กดจั่วไพ่คาแรคเตอร์และไพ่ท้าทาย 60 ใบ มีเพลง กติกา และประวัติไพ่">
+    <link
+        href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;700&family=Plus+Jakarta+Sans:wght@600;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+</head>
+
+<body>
+    <main id="home" class="screen">
+        <div class="lights" aria-hidden="true"></div>
+        <section class="lobby">
+            <small>✦　CRADZAZA　 /　 PARTY CLUB　✦</small>
+            <h1>คืนนี้เล่นอะไรดี?</h1>
+            <div class="games" role="group" aria-label="เลือกเกม">
+                <button data-game="party" aria-pressed="true">
+                    <span class="art"><span class="fan"><span class="back"></span><span class="back"></span><span
+                                class="back"></span></span></span>
+                    <strong>ไพ่เอื้องงาม</strong>สวมบทบาทและทำภารกิจ · 60 ใบ</button>
+                <button data-game="choice" aria-pressed="false">
+                    <span class="art choice"><i>A</i><i>B</i></span>
+                    <strong>เลือกได้แค่อย่างเดียว</strong>เลือกหนึ่งข้อแล้วบอกเหตุผล · 20 ใบ</button>
+                <button data-game="spy" aria-pressed="false">
+                    <span class="art spyArt"></span>
+                    <strong>เกมตายสปายฟอล</strong>จับสายลับ · จอกลาง + มือถือ 3 คนขึ้นไป</button>
+            </div>
+            <button class="main" id="start">เล่นบนเครื่องเดียว　→</button>
+            <button id="screenHost">จอกลาง iPad · สร้างห้องพร้อม QR</button>
+        </section>
+    </main>
+    <main id="online" class="screen" hidden>
+        <section id="entry">
+            <h1>เข้าห้อง</h1>
+            <p>ใส่ชื่อของคุณเพื่อเข้าร่วมเกม</p>
+            <input id="nickname" placeholder="ชื่อของคุณ" maxlength="20" aria-label="ชื่อของคุณ">
+            <input id="joinCode" aria-label="รหัสห้อง" placeholder="รหัสห้อง 8 ตัว" maxlength="8" autocomplete="off">
+            <button id="join">เข้าห้อง</button><button id="backHome">‹ เลือกเกม</button>
+        </section>
+        <section id="table" hidden>
+            <nav id="roomTools" aria-label="เครื่องมือห้อง">
+                <button id="spyMenuOpen" hidden aria-label="เมนูและคะแนน" aria-haspopup="dialog">☰</button>
+                <button id="depart">ออกจากห้อง</button>
+                <button id="roomRules" hidden>ⓘ ดูกติกาเกม</button>
+                <button id="logOpen" hidden>ประวัติไพ่</button>
+            </nav>
+            <p id="playerCount" hidden></p>
+            <h1 id="roomTitle"></h1><span id="codeLabel">รหัสห้อง</span><b id="roomCode"></b>
+            <section id="invite" hidden>
+                <strong>สแกนเพื่อเข้าห้อง</strong>
+                <canvas id="qr" role="img" aria-label="QR Code สำหรับเข้าห้อง" hidden></canvas>
+                <small id="inviteHint"></small>
+                <button id="copyInvite" hidden>คัดลอกลิงก์ห้อง</button>
+            </section>
+            <p id="members"></p><strong id="roomStatus" aria-live="polite"></strong>
+            <div id="stageLive" hidden>
+                <p id="cue"></p>
+                <button id="liveCard" aria-label="เปิดไพ่บนจอกลาง" disabled>
+                    <span class="back"></span>
+                    <span id="liveFace" hidden><small id="liveKind"></small><strong id="liveTitle"></strong><span
+                            id="liveText"></span><small id="liveRule"></small></span>
+                </button>
+                <button class="main" id="pass" hidden>ส่งคิวถัดไป →</button>
+            </div>
+            <div id="spyBoard" hidden>
+                <div id="spyFocus">
+                    <img id="spyArt" alt="" src="output/imagegen/spyfall/cropped/card-back.png">
+                    <div><small id="spyRound"></small>
+                        <div id="spyClock" role="timer"></div>
+                        <h2 id="spyCue" aria-live="polite"></h2>
+                        <p id="spyDetail"></p>
+                    </div>
+                </div>
+                <button id="spyStartTimer" class="main" hidden>เริ่มจับเวลา</button>
+                <div id="spyResults" hidden>
+                    <h3>คะแนนรอบนี้ · คะแนนสะสม</h3>
+                    <ul id="spyFinalScores" class="spyRanking"></ul>
+                </div>
+                <div id="spyControls">
+                    <label id="spyDuration">เวลาถามตอบ
+                        <select id="spyMinutes">
+                            <option>3</option>
+                            <option>5</option>
+                            <option selected>8</option>
+                            <option>10</option>
+                            <option>15</option>
+                        </select> นาที</label>
+                </div>
+                <div id="spyPhone" hidden>
+                    <button id="spyPeek" aria-pressed="false">
+                        <span id="spyBack"><img src="output/imagegen/spyfall/cropped/card-back.png"
+                                alt=""><span>แตะเพื่อดูบทบาท</span></span>
+                        <span id="spySecretBody" hidden></span>
+                    </button>
+                    <div id="spyGuessOptions"></div>
+                    <p id="spyRetry" role="status"></p>
+                    <div id="spyActions"></div>
+                </div>
+                <h3 id="spyCount"></h3>
+            </div>
+            <button id="begin" hidden class="main">เริ่มเกม</button>
+            <div id="mine" hidden>
+                <div id="cover">
+                    <div class="back"></div>
+                </div>
+                <ul id="private" hidden></ul>
+                <p id="personal"></p>
+                <button id="peek">เปิดดูไพ่ของฉัน</button>
+            </div>
+            <button id="take" hidden class="main">จั่วไพ่ส่วนตัว</button>
+            <dialog id="spyMenu" aria-labelledby="spyMenuTitle">
+                <form method="dialog">
+                    <h2 id="spyMenuTitle">ตารางคะแนน</h2><button>ปิด</button>
+                </form>
+                <ul id="spyScores" class="spyRanking"></ul>
+                <details id="spyPlaces">
+                    <summary>สถานที่ทั้งหมด</summary>
+                    <p></p>
+                </details>
+                <div id="spyInviteSlot"></div>
+                <div id="spyMenuTools">
+                    <button id="spyRulesMenu">กติกา</button><button id="spyHistoryMenu">ประวัติ</button>
+                    <button id="spyCancel">ยกเลิกรอบ</button><button id="spyExitMenu">ออกจากห้อง</button>
+                </div>
+            </dialog>
+            <dialog id="roundLog" aria-labelledby="logTitle">
+                <form method="dialog">
+                    <h2 id="logTitle">ประวัติไพ่</h2><button>ปิด</button>
+                </form>
+                <ol id="logCards"></ol>
+            </dialog>
+        </section>
+        <p id="notice" role="status"></p><button id="forget">กลับหน้าแรก</button>
+    </main>
+    <div id="cut" hidden role="button" tabindex="0" aria-label="ข้ามคัดซีน"></div>
+    <main id="game" class="screen" hidden style="gap:10px;height:100%">
+        <header><button class="leave">‹ เลือกเกม</button><b id="title">ไพ่เอื้องงาม</b><span id="count"
+                aria-live="polite"></span><button id="reset">สับไพ่เริ่มใหม่</button><button class="mute"></button>
+        </header>
+        <div class="stage">
+            <div class="wrap" id="wrap">
+                <div class="burst"></div>
+                <div class="tilt" id="tilt">
+                    <div class="flip" id="flip">
+                        <div class="face">
+                            <div class="back">🎄</div>
+                        </div>
+                        <div class="face front"><small id="kind"></small>
+                            <div class="body">
+                                <h2 id="name"></h2>
+                                <p id="text"></p>
+                            </div><small id="rule"></small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <button class="main" id="draw">จั่วใบต่อไป</button>
+        <div><button id="rules">เปิดดูกติกา</button> <button id="hist">ประวัติไพ่ที่เปิด</button></div>
+    </main>
+    <main id="end" class="screen" hidden>
+        <h1>หมดกองแล้ว!</h1>
+        <p id="sum"></p><button class="main" id="again">สับกองเล่นอีกรอบ</button><button
+            class="leave">เลือกเกมอื่น</button><button id="hist2">ประวัติไพ่ที่เปิด</button><button
+            class="mute"></button>
+    </main>
+    <button id="mobileTools" aria-label="เมนูเกม" aria-haspopup="dialog" aria-controls="toolMenu">☰</button>
+    <dialog id="toolMenu" aria-labelledby="toolTitle">
+        <form method="dialog">
+            <h2 id="toolTitle">เมนูเกม</h2><button>ปิด</button>
+        </form>
+        <div id="toolItems"></div>
+    </dialog>
+    <dialog id="dlg">
+        <div id="dbody"></div>
+        <form method="dialog" style="text-align:right"><button>ปิด</button></form>
+    </dialog>
+    <script src="games/party.js"></script>
+    <script src="games/choice.js"></script>
+    <script src="games/spy.js"></script>
+    <script src="app.js"></script>
+    <script src="online.js"></script>
+</body>
+
+</html>

@@ -179,7 +179,7 @@
     $('spyBack').hidden=true;
     $('spyPeek').setAttribute('aria-pressed','true');
     body.hidden=false;
-    if(spy && ['asking','answering','finalNomination'].includes(state.stage)){
+    if(spy && ['asking','answering','finalVote'].includes(state.stage)){
       const guesses=document.createElement('details'),label=document.createElement('summary');
       label.textContent='ทายสถานที่';
       guesses.append(label);
@@ -226,7 +226,6 @@
     if(role.canAccuse){
       const group=document.createElement('details'),heading=document.createElement('summary');
       heading.textContent='กล่าวหาสายลับ';
-      group.open=s.stage==='finalNomination';
       group.append(heading);
       for(const player of others){
         group.append(actionButton(player.name,()=>{
@@ -235,9 +234,12 @@
       }
       actions.append(group);
     }
-    if(s.stage==='finalNomination' && s.nomineeTurnId===s.you)
-      actions.append(actionButton('ข้ามการเสนอชื่อ',()=>send('spySkip')));
-    if(role.canVote){
+    if(s.stage==='finalVote' && role.canVote){
+      for(const player of others){
+        actions.append(actionButton(player.name,()=>send('spyFinalVote',false,{targetId:player.id})));
+      }
+      actions.append(actionButton('งดออกเสียง',()=>send('spyFinalVote',false,{targetId:null})));
+    }else if(role.canVote){
       for(const [label,agree] of [['เห็นด้วย',true],['ไม่เห็นด้วย',false],['งดออกเสียง',null]]){
         actions.append(actionButton(label,()=>send('spyVote',false,{agree})));
       }
@@ -281,7 +283,7 @@
     $('table').classList.toggle('preview',preview);
     $('spyStartTimer').hidden=!host||!preview;
     $('spyClock').hidden=!host||!playing||preview;
-    $('table').classList.toggle('deciding',!!s.vote||s.stage==='finalNomination');
+    $('table').classList.toggle('deciding',!!s.vote);
     updateClock();
     $('spyRound').textContent=s.phase==='waiting'?'ห้องรอ':'รอบที่ '+s.roundId;
     $('spyCount').textContent=(playing?'กำลังเล่น ':'พร้อมเล่น ')+count+' คน · รอรอบหน้า '+(s.players.length-count)+' คน';
@@ -295,12 +297,12 @@
     }else if(preview){
       cue=host?'ให้ทุกคนดูไพ่บนมือถือ':'แตะไพ่เพื่อดูบทบาท';
       detail=host?'เมื่อทุกคนพร้อม กดเริ่มจับเวลา '+s.durationMinutes+' นาที':'รอจอกลางเริ่มจับเวลา';
+    }else if(s.stage==='finalVote'){
+      cue=host?'หมดเวลาแล้ว · โหวตรวม':'เลือกคนที่คิดว่าเป็นสายลับ';
+      detail='ตอบแล้ว '+s.vote.castCount+' / '+s.vote.eligibleCount+' · สายลับยังทายสถานที่ได้';
     }else if(s.vote){
       cue=names.get(s.vote.accuserId)+' เปิดโหวตจับ '+names.get(s.vote.targetId);
       detail='ตอบแล้ว '+s.vote.castCount+' / '+s.vote.eligibleCount+' · ต้องเห็นด้วยทุกเสียง';
-    }else if(s.stage==='finalNomination'){
-      cue='หมดเวลาแล้ว เปิดให้โหวตหรือทายสถานที่';
-      detail='ตา '+names.get(s.nomineeTurnId)+' เสนอชื่อหรือข้าม · สายลับทายได้จากไพ่บนมือถือ';
     }else if(playing){
       cue='ถามตอบกันในวง';
       detail='';
@@ -432,10 +434,10 @@
     $('home').hidden=false;
     message.textContent='';
   }
-  async function send(action,display=false,fields={}){
+  async function send(action,display=false,fields={},retry=null){
     if(action!=='state')$('spyRetry').textContent='';
     if(busy){
-      if(busy==='state' && action!=='state' && !queued)queued={action,version:state?.version,display,fields};
+      if(busy==='state' && action!=='state' && !queued)queued={action,version:state?.version,roundId:state?.roundId,display,fields};
       return;
     }
     if(location.protocol==='file:'){
@@ -457,6 +459,10 @@
           exit();alert(result.error);return;
         }
         if(response.status===409 && state?.mode==='spy'){
+          if(action==='spyFinalVote' && state.stage==='finalVote'){
+            queued={action:'state',version:state.version,retry:{action,fields,roundId:state.roundId}};
+            return;
+          }
           $('spyRetry').textContent='สถานะห้องเปลี่ยน คำสั่งยังไม่สำเร็จ กรุณาตรวจคิวแล้วลองใหม่';
           queued={action:'state',version:state.version};
         }
@@ -476,7 +482,10 @@
       busy=false;
       const pending=queued;
       queued=null;
-      if(pending && session && pending.version===state?.version)send(pending.action,pending.display,pending.fields);
+      const ballot=retry??(pending?.action==='spyFinalVote'?pending:null);
+      if(ballot && state?.stage==='finalVote' && state.roundId===ballot.roundId &&
+        state.private?.canVote && !message.textContent)send(ballot.action,false,ballot.fields);
+      else if(pending && session && pending.version===state?.version)send(pending.action,pending.display,pending.fields,pending.retry);
       else if(pending && state?.mode==='spy' && state.private)
         $('spyRetry').textContent='สถานะห้องเปลี่ยน คำสั่งยังไม่สำเร็จ กรุณาตรวจคิวแล้วลองใหม่';
     }
