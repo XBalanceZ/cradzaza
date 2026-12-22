@@ -211,7 +211,7 @@
     const spy=role.role==='spy';
     const title=document.createElement('strong');
     title.id='spyRole';
-    title.textContent=spy?'คุณคือสายลับ':'พลเรือน · '+role.job;
+    title.textContent=spy?(role.alias??'คุณคือสายลับ'):'พลเรือน · '+role.job;
     const art=document.createElement('img');
     art.src='output/imagegen/spyfall/cropped/'+(spy?'spy':role.jobId)+'.webp';
     art.alt='';

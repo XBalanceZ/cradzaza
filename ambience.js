@@ -1,8 +1,16 @@
 // Each bar has a bass note and three chord tones (MIDI pitches).
 const ambience=(()=>{
   const themes={
-    party:{bpm:106,bars:[[48,64,67,72],[45,60,64,69],[41,60,65,69],[43,59,62,67]],
-      pattern:[1,0,2,3,0,2,1,0],wave:'triangle',decay:.44},
+    // Jingle Bells refrain, in eighth notes. Zero lets the previous bell ring.
+    party:{bpm:112,
+      bars:[[48,60,64,67],[48,60,64,67],[41,60,65,69],[43,59,62,67],
+            [48,60,64,67],[48,60,64,67],[41,60,65,69],[48,60,64,67]],
+      melody:[
+        76,76,76,0,76,76,76,0, 76,79,72,74,76,0,0,0,
+        77,77,77,77,77,76,76,76, 76,74,74,76,74,0,79,0,
+        76,76,76,0,76,76,76,0, 76,79,72,74,76,0,0,0,
+        77,77,77,77,77,76,76,76, 79,79,77,74,72,0,0,0
+      ]},
     choice:{bpm:76,bars:[[50,62,66,69],[47,62,66,71],[43,59,62,69],[45,61,64,69]],
       pattern:[1,0,0,2,0,3,0,0],wave:'sine',decay:1.6},
     spy:{bpm:92,bars:[[40,55,59,62],[41,57,60,64],[40,55,59,64],[35,54,57,63]],
@@ -39,20 +47,23 @@ const ambience=(()=>{
     tone.start(time);
     tone.stop(time+length);
   }
+  const musicGain=3;
   const voice=document.getElementById('mouseVoice');
-  function mouseVolume(){
-    return voice&&!voice.paused&&!voice.ended&&!voice.error ? .10 : .62;
+  function announcing(){
+    return voice&&!voice.paused&&!voice.ended&&!voice.error;
+  }
+  function musicLevel(){
+    return active==='mouse'&&announcing() ? .10 : musicGain;
   }
   function mixVoice(){
     if(active!=='mouse'||!bus)return;
-    const level=mouseVolume();
-    bus.gain.setTargetAtTime(level,context.currentTime,level < .2 ? .025 : .35);
+    bus.gain.setTargetAtTime(musicLevel(),context.currentTime,announcing() ? .025 : .35);
   }
   for(const event of ['play','pause','ended','emptied','error'])voice?.addEventListener(event,mixVoice);
   function synth(theme){
     if(!context)return;
     bus=context.createGain();
-    if(theme===themes.mouse)bus.gain.value=mouseVolume();
+    bus.gain.value=musicLevel();
     bus.connect(context.destination);
     const step=30/theme.bpm;
     let next=context.currentTime+.05,index=0;
@@ -65,8 +76,20 @@ const ambience=(()=>{
           for(const pitch of chord.slice(1))note(pitch-12,next,step*9,.025,'sine',step);
         }
         if(!beat||beat===4)note(chord[0],next,step*3,.07,'sine');
-        const part=theme.pattern[index%theme.pattern.length];
-        if(part)note(chord[part]+(bar%8>=4&&beat===2?12:0),next,theme.decay,.04,theme.wave);
+        if(theme.melody){
+          const pitch=theme.melody[index%theme.melody.length];
+          if(pitch){
+            note(pitch,next,step*4,.042,'sine',.008);
+            note(pitch+12,next,step*2,.011,'sine',.004);
+            note(pitch+28,next,step,.004,'sine',.003);
+          }
+          if(beat===2||beat===6){
+            for(const tone of chord.slice(1))note(tone,next,step*1.5,.014,'triangle');
+          }
+        }else{
+          const part=theme.pattern[index%theme.pattern.length];
+          if(part)note(chord[part]+(bar%8>=4&&beat===2?12:0),next,theme.decay,.04,theme.wave);
+        }
         next+=step;
         index++;
       }
@@ -90,7 +113,7 @@ const ambience=(()=>{
     if(!target)return;
     unlock();
     if(CUSTOM_BGM_URL&&target.startsWith('local:')){
-      custom??=Object.assign(new Audio(CUSTOM_BGM_URL),{loop:true,volume:.4});
+      custom??=Object.assign(new Audio(CUSTOM_BGM_URL),{loop:true,volume:.8});
       custom.play().catch(error=>{
         if(active===target&&error.name!=='AbortError')synth(themes[target.slice(6)]);
       });

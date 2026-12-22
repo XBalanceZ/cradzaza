@@ -2,6 +2,11 @@ import {matchesRound} from './round-version.mjs';
 import {randomInt} from 'node:crypto';
 import spy from './games/spy.js';
 
+const spyAliases=[
+  'สายลับหนองกี่','สายลับกระโทก','สายลับอุดร','สายลับท่าช้าง','สายลับด่านเกวียน',
+  'สายลับหนองปรือ','สายลับเถิน','สายลับกินหมา','สายลับA7','สายลับโพธิกลาง'
+];
+
 function check(ok,status=403){
   if(!ok) throw Object.assign(new Error(status===409?'สถานะเปลี่ยนแล้ว':'คำสั่งไม่ถูกต้อง'),{status});
 }
@@ -150,7 +155,7 @@ export function createSpyEngine({code,initialVersion=1,now=Date.now,pick=randomI
     const pool=[];
     for(const id of ids){
       if(id===spyId){
-        roles.set(id,{role:'spy'});
+        roles.set(id,{role:'spy',alias:spyAliases[pick(spyAliases.length)]});
         continue;
       }
       if(!pool.length) pool.push(...location.jobs);

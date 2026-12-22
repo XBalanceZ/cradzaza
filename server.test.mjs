@@ -31,12 +31,27 @@ test('spy deals once, exhausts each job pool and isolates private snapshots',()=
   assert.equal(screen.private,undefined);
   assert.doesNotMatch(JSON.stringify(screen),/"(roles|jobs|jobId|spyId|locationId|token)"/);
   const roles=g.ids.map(id=>g.state(id).private);
-  assert.deepEqual(roles.pop(),{role:'spy',canAccuse:true,canVote:false});
+  assert.deepEqual(roles.pop(),{role:'spy',alias:'สายลับA7',canAccuse:true,canVote:false});
   assert.ok(roles.every(r=>r.role==='civilian' && r.locationId==='office'));
   assert.equal(new Set(roles.slice(0,4).map(r=>r.jobId)).size,4);
   roles[0].jobId='changed';
   assert.equal(g.state('p1').private.jobId,'office-4');
   assert.throws(()=>g.state('unknown'),{status:403});
+});
+
+test('only the spy receives the same alias throughout a round',()=>{
+  const names=new Set();
+  for(let i=0;i<9;i++){
+    const g=spyRoom(3,n=>n===9?i:0);
+    g.command(-1,g.request('start'));
+    const alias=g.state('p1').private.alias;
+    assert.match(alias,/^สายลับ.+/);
+    names.add(alias);
+    g.command(-1,g.request('spyStartTimer'));
+    assert.equal(g.state('p1').private.alias,alias);
+    for(const viewer of [-1,'p2','p3'])assert.ok(!JSON.stringify(g.state(viewer)).includes(alias));
+  }
+  assert.equal(names.size,9);
 });
 
 test('spy locks roster and checks turn, replay and immediate reversal',()=>{
