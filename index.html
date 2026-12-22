@@ -83,12 +83,32 @@
                 </button>
                 <button class="main" id="pass" hidden>ส่งคิวถัดไป →</button>
             </div>
+            <button id="mouseTest" hidden>ทดสอบเสียงภาษาไทย</button>
+            <section id="mousePhone" hidden>
+                <button id="mousePeek" aria-expanded="false">ดูการ์ดของฉัน</button>
+                <div id="mouseSecret" hidden>
+                    <img id="mousePortrait" alt="">
+                    <h2 id="mouseRole"></h2>
+                    <p id="mouseLetter"></p>
+                    <button id="mouseTake" class="main" hidden>🧀 หยิบชีส</button>
+                    <select id="mouseRecruit" aria-label="เลือกลูกสมุน" hidden></select>
+                    <select id="mouseInspect" aria-label="ดูเวลาเพื่อน" hidden></select>
+                    <strong id="mouseInsight" aria-live="polite"></strong>
+                    <form id="mouseMail" hidden>
+                        <select id="mouseTo" required aria-label="ผู้รับ"></select>
+                        <textarea id="mouseText" placeholder="จดหมายลับ" aria-label="จดหมายลับ" maxlength="120" required></textarea>
+                        <button class="main">ส่งจดหมาย</button>
+                    </form>
+                </div>
+            </section>
+            <section id="mouseDecision" hidden></section>
             <section id="mouseBoard" hidden>
-                <span class="mouseCheese" aria-hidden="true">🧀</span>
+                <img class="mouseCheese" src="output/imagegen/mouse/cheese.png" alt="ชีสเยิ้มสวมมงกุฎถือแก้วเบียร์">
                 <h2 id="mouseCue" aria-live="polite"></h2>
                 <span id="mouseTime" role="timer"></span>
                 <button id="mouseReplay" hidden>ฟังประกาศอีกครั้ง</button>
-                <audio id="mouseVoice"></audio>
+                <span id="mouseAudioStatus" role="status"></span>
+                <audio id="mouseVoice" preload="auto"></audio>
             </section>
             <section id="ucBoard" hidden>
                 <h2 id="ucCue" aria-live="polite"></h2>

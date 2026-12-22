@@ -37,7 +37,7 @@ const games={party,choice,spy,undercover,mouse};
 const roomModes=new Set(Object.keys(games));
 const engines={mouse:createMouseEngine,spy:createSpyEngine,undercover:createUndercoverEngine};
 const assets=new Map();
-for(const file of ['index.html','styles.css','app.js','ambience.js','music.js','online.js','card-back.jpg',...['hour-1','hour-2','hour-3','hour-4','hour-5','hour-6','morning'].map(cue=>'audio/mouse/'+cue+'.m4a'),...['card-back','civilian','undercover','mr-white'].map(id=>'output/imagegen/undercover/'+id+'.png'),...Object.keys(games).map(id=>'games/'+id+'.js')]){
+for(const file of ['index.html','styles.css','app.js','ambience.js','music.js','online.js','card-back.jpg',...['cheese','thief','letter','villager','accomplice'].map(id=>'output/imagegen/mouse/'+id+'.png'),...['sleep','hour-1','hour-2','hour-3','hour-4','hour-5','hour-6','morning'].map(cue=>'audio/mouse/'+cue+'.m4a'),...['card-back','civilian','undercover','mr-white'].map(id=>'output/imagegen/undercover/'+id+'.png'),...Object.keys(games).map(id=>'games/'+id+'.js')]){
   const type={js:'text/javascript',css:'text/css',html:'text/html',jpg:'image/jpeg',png:'image/png',m4a:'audio/mp4'}[file.split('.').pop()];
   assets.set('/'+file,{type,body:readFileSync(new URL(file,import.meta.url))});
 }

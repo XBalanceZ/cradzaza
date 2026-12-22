@@ -183,7 +183,7 @@ body:has(#game:not([hidden]),#end:not([hidden]),#online:not([hidden]) #table:not
 }
 @media(min-width:601px){
   .lobby{width:min(100%,980px)}
-  .games{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .games{grid-template-columns:repeat(5,minmax(0,1fr))}
 }
 .games [data-game=spy]{background:#241521}
 .spyArt{background:#170f22 url("output/imagegen/spyfall/cropped/spy.png") center 39%/cover}
@@ -463,8 +463,24 @@ body:has(.ucTable) .snow{display:none}
 
 .mouseArt,#mouseBoard{background:radial-gradient(ellipse at center,#414060,#1b2137);color:#fff4ce}
 .mouseArt{font-size:clamp(42px,9vw,88px)}
-#mouseBoard{width:min(100%,36rem);text-align:center;padding:clamp(12px,3vh,32px);border-radius:24px}
-.mouseCheese{display:block;font-size:clamp(64px,15vmin,144px);line-height:1.25}
+#online #mouseBoard{width:min(100%,46rem);text-align:center;padding:clamp(12px,3vh,32px);border-radius:24px}
+.mouseCheese{display:block;width:min(86%,40dvh,460px);height:auto;margin:auto}
 #mouseCue{font-size:clamp(26px,5vmin,58px);margin:.2em 0}
 #mouseTime{font-variant-numeric:tabular-nums}
 #mouseReplay{display:block;margin:12px auto 0}
+
+#mouseAudioStatus:empty{display:none}
+#mouseTest,#mouseReplay{min-height:44px;color:#ffe39d}
+#online:has(#mouseBoard:not([hidden])){background:radial-gradient(ellipse at top,#29294b,#0f1020)}
+#table:has(#mouseBoard:not([hidden])) :is(#roomTitle,#roomCode,#codeLabel){display:none}
+body:has(#mouseBoard:not([hidden])) .snow{display:none}
+#mousePhone,#mouseDecision{min-width:0;overflow-wrap:anywhere}
+#mousePeek,#mouseDecision button{min-height:46px}
+#mouseSecret,#mouseMail{display:grid;gap:10px;justify-items:center;min-width:0}
+#mousePortrait{width:min(55vw,30dvh,230px);border-radius:14px}
+#mouseRole,#mouseDecision h2{color:#ffe39d}
+#mouseLetter{white-space:pre-wrap;overflow-wrap:anywhere}
+#mouseLetter:empty{display:none}
+#mouseMail{width:100%}
+#mouseInsight:empty{display:none}
+#mouseRecruit,#mouseInspect,#mouseMail :is(select,textarea){max-width:85vw;width:100%;min-width:0;font:inherit;padding:10px;border-radius:12px;background:#132735;color:white}

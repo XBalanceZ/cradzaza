@@ -44,6 +44,7 @@
     }catch{if(session===current)hint.textContent='สร้าง QR Code ไม่สำเร็จ ใช้รหัสห้องด้านบนได้เลย'}
   }
   function cover(){
+    if(state?.mode==='mouse')showMouseCard(false);
     hideRole();
     hideWord();
     visible=false;
@@ -135,6 +136,13 @@
   }
   function updateClock(){
     if(state?.mode==='mouse'){
+      if(state.stage==='vote'){
+        $('mouseVoteTime').textContent=Math.max(0,Math.ceil((clockEnd-performance.now())/1000))+' วินาที';
+      }
+      if(state.stage==='night' && performance.now()>=clockEnd){
+        $('mouseInsight').textContent='';
+        $('mouseInspect').hidden=$('mouseRecruit').hidden=true;
+      }
       if(state.you===-1 && state.stage==='night')
         $('mouseTime').textContent=Math.max(0,Math.ceil((clockEnd-performance.now())/1000))+' วินาที';
       return;
@@ -587,16 +595,133 @@
   };
   const mouseVoice=$('mouseVoice');
   function clearMouse(){
+    $('mouseDecision').hidden=$('mousePhone').hidden=true;
+    $('mouseText').value='';
+    $('mouseLetter').textContent='';
+    $('mouseRole').textContent='';
+    $('mouseInsight').textContent='';
+    $('mousePortrait').removeAttribute('src');
+    $('mouseTo').replaceChildren();
+    showMouseCard(false);
     mouseVoice.pause();
     mouseVoice.removeAttribute('src');
     mouseVoice.load();
     $('mouseBoard').hidden=true;
+    $('mouseTest').hidden=true;
+    $('mouseAudioStatus').textContent='';
   }
   function playMouseCue(){
+    const testing=!$('mouseTest').hidden;
+    const feedback=testing?$('mouseTest'):$('mouseAudioStatus');
+    if(!testing)feedback.textContent='';
     mouseVoice.currentTime=0;
-    mouseVoice.play().catch(()=>{});
+    mouseVoice.play().catch(error=>{
+      if(error.name==='AbortError')return;
+      feedback.textContent=testing?'แตะเพื่อทดสอบเสียงอีกครั้ง':'แตะปุ่มฟังประกาศเพื่อเปิดเสียง';
+    });
   }
+  $('mouseTest').onclick=()=>{
+    mouseVoice.src='audio/mouse/hour-1.m4a';
+    playMouseCue();
+  };
   $('mouseReplay').onclick=playMouseCue;
+  function showMouseCard(open){
+    $('mouseSecret').hidden=!open;
+    $('mousePeek').setAttribute('aria-expanded',String(open));
+    $('mousePeek').textContent=open?'ซ่อนการ์ด':'ดูการ์ดของฉัน';
+  }
+  addEventListener('blur',()=>{
+    if(state?.mode==='mouse')showMouseCard(false);
+  });
+  $('mousePeek').onclick=()=>showMouseCard($('mouseSecret').hidden);
+  function mouseChoice(id,available,prompt,action,others){
+    const select=$(id);
+    select.hidden=!available;
+    if(!available)return;
+    select.replaceChildren(new Option(prompt,''),...others.map(p=>new Option(p.name,p.id)));
+    select.onchange=()=>{
+      const targetId=select.value;
+      select.value='';
+      if(targetId)send(action,false,{targetId});
+    };
+  }
+  $('mouseTake').onclick=()=>send('takeCheese');
+  $('mouseMail').onsubmit=event=>{
+    event.preventDefault();
+    const text=$('mouseText').value.trim();
+    if(text)send('sendLetter',false,{recipient:$('mouseTo').value,text});
+  };
+  function renderMouseActions(s,previous){
+    const personal=s.private;
+    const active=s.players.filter(p=>p.active);
+    const others=active.filter(p=>p.id!==s.you);
+    const host=s.you===-1;
+    const decision=$('mouseDecision');
+    decision.replaceChildren();
+    $('mousePhone').hidden=!personal||!!s.result||s.stage==='sleep';
+    if(previous?.roundId!==s.roundId||previous?.stage!==s.stage||previous?.hour!==s.hour){
+      showMouseCard(false);
+    }
+    if(!personal?.canSend)$('mouseText').value='';
+    if(personal){
+      const role=personal.isAccomplice?'accomplice':personal.isAuthor?'letter':personal.isThief?'thief':'villager';
+      const label={accomplice:personal.isAuthor?'หนูลูกสมุน (หนูจดหมาย)':'หนูลูกสมุน',letter:'หนูจดหมาย',thief:'หนูขโมย',villager:'หนูทั่วไป'};
+      $('mousePortrait').src='output/imagegen/mouse/'+role+'.png';
+      $('mouseRole').textContent=label[role]+' · ตี'+personal.hour;
+      if(personal.recruited)$('mouseRole').textContent+=' · ลูกสมุนของคุณคือ '+others.find(p=>p.id===personal.recruited).name;
+      if(personal.isAccomplice)$('mouseRole').textContent+=' · ช่วยหนูขโมยให้รอด';
+      $('mouseTake').hidden=!personal.canTake;
+      mouseChoice('mouseRecruit',personal.canRecruit,'เลือกลูกสมุน 1 คน','recruit',others);
+      mouseChoice('mouseInspect',personal.canInspect,'ตื่นคนเดียว · ดูเวลาเพื่อน 1 คน','inspectHour',others);
+      const info=personal.inspection;
+      $('mouseInsight').textContent=info?others.find(p=>p.id===info.id).name+' · ตี'+info.hour:'';
+      $('mouseMail').hidden=!personal.canSend;
+      $('mouseLetter').textContent=personal.letter?'✉ '+personal.letter:personal.sent?'ส่งจดหมายแล้ว':'';
+      if(personal.canSend && !previous?.private?.canSend){
+        $('mouseTo').replaceChildren(new Option('เลือกผู้รับ',''),...others.map(p=>new Option(p.name,p.id)));
+      }
+    }
+    if(s.result){
+      const result=s.result;
+      const thief=active.find(p=>p.id===result.thief);
+      const title=document.createElement('h2');
+      title.textContent=result.stolen&&!result.caught?'หนูขโมยชนะ':'หนูทั่วไปชนะ';
+      decision.append(title,'หนูขโมยคือ '+thief.name);
+      if(result.accomplice){
+        const line=document.createElement('div');
+        line.textContent='ลูกสมุนคือ '+active.find(p=>p.id===result.accomplice).name;
+        decision.append(line);
+      }
+      if(personal)decision.append(result.winners.includes(s.you)?' · คุณชนะ':' · คุณแพ้');
+      if(result.stolen){
+        for(const player of active){
+          const row=document.createElement('div');
+          row.textContent=player.name+' · '+result.counts[player.id]+' เสียง';
+          decision.append(row);
+        }
+      }else decision.append('ชีสยังอยู่');
+      if(host)decision.append(actionButton('กลับห้องรอ',()=>send('reset')));
+    }else if(s.stage==='vote'){
+      const progress=document.createElement('h2');
+      progress.textContent='โหวตแล้ว '+s.castCount+'/'+s.eligibleCount;
+      const timer=document.createElement('strong');
+      timer.id='mouseVoteTime';
+      decision.append(progress,timer);
+      updateClock();
+      if(personal?.canVote){
+        for(const player of others){
+          decision.append(actionButton(player.name,()=>{
+            if(confirm('โหวตจับ '+player.name+'?'))send('vote',false,{targetId:player.id});
+          }));
+        }
+      }
+    }else if(host&&s.stage==='preview'){
+      decision.append(actionButton('ทุกคนพร้อม · สั่งหลับตา',()=>send('startNight')));
+    }else if(host&&s.stage==='morning'){
+      decision.append(actionButton(s.cheesePresent?'เฉลยผล':'เปิดโหวตจับหนูขโมย',()=>send('startVote')));
+    }
+    decision.hidden=!decision.childElementCount;
+  }
   function renderMouse(s,previous){
     const host=s.you===-1, waiting=s.phase==='waiting', night=s.stage==='night';
     $('table').className=host?'bigScreen'+(waiting?'':' started'):'';
@@ -613,17 +738,35 @@
     $('resetRoom').hidden=!host||waiting;
     if(host&&$('invite').hidden)showInvite(s.code);
     $('invite').hidden=!host;
-    $('mouseBoard').hidden=!host||waiting;
+    if(previous?.stage!==s.stage&&(waiting||s.result||s.stage==='vote'))clearMouse();
+    renderMouseActions(s,previous);
+    $('mouseBoard').hidden=!host||waiting||!!s.result||s.stage==='vote';
+    $('mouseBoard').querySelector('img').hidden=!s.cheesePresent||s.stage==='preview'||s.stage==='sleep';
+    if(!host&&!waiting){
+      $('roomStatus').textContent=!s.private?'รอรอบถัดไป':night?'ตี'+s.hour+' · ฟังประกาศจากจอกลาง':
+        s.stage==='preview'?'เปิดดูการ์ดแล้วจำเวลาและบทบาทของคุณ':s.stage==='sleep'?'ทุกคนหลับตาครับ':
+        s.stage==='morning'?'เช้าแล้ว เปิดดูการ์ดของคุณ':s.stage==='vote'?'เลือกหนูขโมย':'จบรอบ';
+    }
+    if(s.result||s.stage==='vote')return;
     if(!host||waiting){
-      if(mouseVoice.hasAttribute('src'))clearMouse();
+
+      $('mouseTest').hidden=!host;
+      $('mouseTest').textContent='ทดสอบเสียงภาษาไทย';
       return;
     }
-    $('mouseCue').textContent=night?'ตี'+['หนึ่ง','สอง','สาม','สี่','ห้า','หก'][s.hour-1]:'เช้าแล้ว ทุกคนลืมตาได้';
+    $('mouseTest').hidden=true;
     $('mouseTime').hidden=!night;
-    $('mouseReplay').hidden=false;
+    $('mouseReplay').hidden=s.stage==='preview'||s.stage==='sleep';
+    if(s.stage==='preview'){
+      mouseVoice.pause();
+      $('mouseCue').textContent='ทุกคนดูการ์ดบนมือถือ';
+      return;
+    }
+    $('mouseCue').textContent=s.stage==='sleep'?'ทุกคนหลับตาครับ':night?'ตี'+['หนึ่ง','สอง','สาม','สี่','ห้า','หก'][s.hour-1]:'เช้าแล้ว ลืมตามาดูการ์ดตัวเอง แล้วเริ่มเกม';
+
     updateClock();
-    if(previous?.roundId!==s.roundId||previous?.stage!==s.stage||previous?.hour!==s.hour){
-      mouseVoice.src='audio/mouse/'+(night?'hour-'+s.hour:'morning')+'.m4a';
+    if(previous?.mode!=='mouse'||previous.roundId!==s.roundId||previous.stage!==s.stage||previous.hour!==s.hour){
+      mouseVoice.src='audio/mouse/'+(night?'hour-'+s.hour:s.stage==='sleep'?'sleep':'morning')+'.m4a';
       playMouseCue();
     }
   }
@@ -833,6 +976,9 @@
       if(!response.ok){
         if(response.status===403 && ['state','leave'].includes(action)){
           exit();alert(result.error);return;
+        }
+        if(response.status===409 && state?.mode==='mouse'){
+          queued={action:'state',version:state.version};
         }
         if(response.status===409 && state?.mode==='undercover'){
           $('ucRetry').textContent='สถานะเปลี่ยน กรุณาตรวจแล้วส่งใหม่';
