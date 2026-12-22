@@ -2,10 +2,10 @@ import {matchesRound} from './round-version.mjs';
 import {randomInt} from 'node:crypto';
 import spy from './games/spy.js';
 
-const spyAliases=[
+export const spyAliases=Object.freeze([
   'สายลับหนองกี่','สายลับกระโทก','สายลับอุดร','สายลับท่าช้าง','สายลับด่านเกวียน',
-  'สายลับหนองปรือ','สายลับเถิน','สายลับกินหมา','สายลับA7','สายลับโพธิกลาง'
-];
+  'สายลับหนองปรือ','สายลับเถิน','สายลับแดกหมา','สายลับA7','สายลับโพธิ์กลาง'
+]);
 
 function check(ok,status=403){
   if(!ok) throw Object.assign(new Error(status===409?'สถานะเปลี่ยนแล้ว':'คำสั่งไม่ถูกต้อง'),{status});

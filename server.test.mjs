@@ -5,7 +5,7 @@ import {handle,startHost} from './server.mjs';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import spy from './games/spy.js';
-import {createSpyEngine} from './spy-engine.mjs';
+import {createSpyEngine,spyAliases} from './spy-engine.mjs';
 import {createUndercoverEngine} from './undercover-engine.mjs';
 
 function spyRoom(count=3,pick=()=>0){
@@ -31,7 +31,7 @@ test('spy deals once, exhausts each job pool and isolates private snapshots',()=
   assert.equal(screen.private,undefined);
   assert.doesNotMatch(JSON.stringify(screen),/"(roles|jobs|jobId|spyId|locationId|token)"/);
   const roles=g.ids.map(id=>g.state(id).private);
-  assert.deepEqual(roles.pop(),{role:'spy',alias:'สายลับA7',canAccuse:true,canVote:false});
+  assert.deepEqual(roles.pop(),{role:'spy',alias:spyAliases.at(-1),canAccuse:true,canVote:false});
   assert.ok(roles.every(r=>r.role==='civilian' && r.locationId==='office'));
   assert.equal(new Set(roles.slice(0,4).map(r=>r.jobId)).size,4);
   roles[0].jobId='changed';
@@ -40,18 +40,22 @@ test('spy deals once, exhausts each job pool and isolates private snapshots',()=
 });
 
 test('only the spy receives the same alias throughout a round',()=>{
-  const names=new Set();
-  for(let i=0;i<9;i++){
-    const g=spyRoom(3,n=>n===9?i:0);
+  assert.ok(spyAliases.length>0);
+  assert.equal(new Set(spyAliases).size,spyAliases.length);
+  for(const [index,expected] of spyAliases.entries()){
+    const g=spyRoom(3,n=>index%n);
     g.command(-1,g.request('start'));
-    const alias=g.state('p1').private.alias;
-    assert.match(alias,/^สายลับ.+/);
-    names.add(alias);
+    const spies=g.ids.filter(id=>g.state(id).private.role==='spy');
+    assert.equal(spies.length,1);
+    const [owner]=spies;
+    assert.match(expected,/^สายลับ.+/);
+    assert.equal(g.state(owner).private.alias,expected);
     g.command(-1,g.request('spyStartTimer'));
-    assert.equal(g.state('p1').private.alias,alias);
-    for(const viewer of [-1,'p2','p3'])assert.ok(!JSON.stringify(g.state(viewer)).includes(alias));
+    assert.equal(g.state(owner).private.alias,expected);
+    for(const viewer of [-1,...g.ids]){
+      if(viewer!==owner)assert.ok(!JSON.stringify(g.state(viewer)).includes(expected));
+    }
   }
-  assert.equal(names.size,9);
 });
 
 test('spy locks roster and checks turn, replay and immediate reversal',()=>{
