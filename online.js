@@ -369,7 +369,7 @@
     if(host && !playing && !end && count<3)cue='รออีก '+(3-count)+' คน';
     let detail=host?'สแกน QR ด้วยมือถือคนละเครื่อง':'รอจอกลางเริ่มเกม';
     if(result){
-      cue=result.winner==='spy'?'สายลับชนะ':'พลเรือนชนะ';
+      cue=result.winner==='spy'?(result.spyAlias??'สายลับ')+' ชนะ':'พลเรือนชนะ';
       detail=resultText(s,result);
     }else if(preview){
       cue=host?'ให้ทุกคนดูไพ่บนมือถือ':'แตะไพ่เพื่อดูบทบาท';

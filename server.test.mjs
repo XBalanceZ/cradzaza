@@ -55,6 +55,10 @@ test('only the spy receives the same alias throughout a round',()=>{
     for(const viewer of [-1,...g.ids]){
       if(viewer!==owner)assert.ok(!JSON.stringify(g.state(viewer)).includes(expected));
     }
+    const civilian=g.ids.find(id=>id!==owner);
+    const {locationId}=g.state(civilian).private;
+    g.command(owner,g.request('spyGuess',{locationId}));
+    for(const viewer of [-1,...g.ids])assert.equal(g.state(viewer).history[0].spyAlias,expected);
   }
 });
 
@@ -186,7 +190,7 @@ test('spy guesses score once, preserve past rounds and reject competing actions'
   assert.equal(end.deadline,null);
   assert.equal(end.private,undefined);
   assert.deepEqual(end.history,[{roundId:1,locationId:'night-market',spyId:'p1',
-    winner:'spy',reason:'correctGuess',points:{p1:4,p2:0,p3:0}}]);
+    spyAlias:spyAliases[0],winner:'spy',reason:'correctGuess',points:{p1:4,p2:0,p3:0}}]);
   end.history[0].points.p1=100;
   g.send(-1,'start');
   g.send(-1,'spyStartTimer');

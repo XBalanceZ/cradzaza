@@ -30,7 +30,9 @@ export function createSpyEngine({code,initialVersion=1,now=Date.now,pick=randomI
       points[id]=value;
       members.get(id).score+=value;
     }
-    history.push({roundId,locationId,spyId,...(reason==='spyRemoved'?{spyName:members.get(spyId).name}:{}),winner:civilians?'civilians':'spy',reason,points});
+    history.push({roundId,locationId,spyId,
+      ...(!civilians?{spyAlias:roles.get(spyId).alias}:{}),
+      ...(reason==='spyRemoved'?{spyName:members.get(spyId).name}:{}),winner:civilians?'civilians':'spy',reason,points});
     round=null;
     phase='finished';
   }
