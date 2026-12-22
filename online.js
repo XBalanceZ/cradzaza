@@ -689,7 +689,7 @@
   addEventListener('blur',concealMouseCard);
   addEventListener('pagehide',concealMouseCard);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)concealMouseCard()});
-  $('mobileTools').addEventListener('click',concealMouseCard);
+  document.addEventListener('click',e=>{if(e.target.closest?.('#mobileTools'))concealMouseCard()});
   $('mousePeek').onclick=async()=>{
     const card=$('mousePeek');
     const open=$('mouseFace').hidden;
