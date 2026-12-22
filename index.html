@@ -132,9 +132,11 @@
                     <tbody id="ucPoints"></tbody>
                 </table>
                 <button id="ucPeek" hidden></button>
-                <label id="ucDuration" hidden>เวลาใบ้ต่อคน
-                    <input id="ucSeconds" type="number" inputmode="numeric" min="1" max="300" required value="15"> วินาที
-                </label>
+                <div id="ucDuration" hidden>
+                    <label>เวลาใบ้ต่อคน
+                    <input id="ucSeconds" type="number" inputmode="numeric" min="1" max="300" required value="15"> วินาที</label>
+                    <label>เวลาโหวต <input id="ucVoteSeconds" type="number" inputmode="numeric" min="1" max="300" required value="30"> วินาที</label>
+                </div>
                 <label id="ucOption"><input type="checkbox" id="ucWhite"> Mr. White · 5 คนขึ้นไป</label>
                 <div id="ucActions"></div>
                 <small id="ucRetry" role="status"></small>

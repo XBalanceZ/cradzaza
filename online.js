@@ -419,7 +419,7 @@
   function ucTick(){
     if(state?.mode!=='undercover')return;
     const timer=$('ucTime');
-    const text=state.deadline&&(state.you!==-1||state.stage==='clue')?
+    const text=state.deadline&&(state.you!==-1||state.stage==='clue'||state.stage==='vote')?
       Math.max(0,Math.ceil((clockEnd-performance.now())/1000))+' วินาที':'';
     if(timer.textContent!==text)timer.textContent=text;
   }
@@ -453,7 +453,11 @@
 
     $('ucOption').hidden=$('ucDuration').hidden=!host||playing;
     const seconds=$('ucSeconds');
-    if(host && playing)seconds.value=s.clueSeconds;
+    const voteSeconds=$('ucVoteSeconds');
+    if(host && playing){
+      seconds.value=s.clueSeconds;
+      voteSeconds.value=s.voteSeconds;
+    }
     const actions=$('ucActions'),cue=$('ucCue'),info=$('ucInfo');
     const guess=actions.querySelector('input');
     actions.replaceChildren();
@@ -544,7 +548,9 @@
       if(!result)cue.textContent='เข้าห้องแล้ว '+s.players.length+' คน';
       if(host){
         add(need>0?'รออีก '+need+' คน':result?'เล่นอีกรอบ':'เริ่มเกม',()=>{
-          if(seconds.reportValidity())send('start',false,{withWhite:white.checked,clueSeconds:seconds.valueAsNumber});
+          if(seconds.reportValidity()&&voteSeconds.reportValidity()){
+            send('start',false,{withWhite:white.checked,clueSeconds:seconds.valueAsNumber,voteSeconds:voteSeconds.valueAsNumber});
+          }
         });
         actions.lastElementChild.disabled=need>0;
         white.onchange=()=>renderUndercover(state);
@@ -946,6 +952,7 @@
       $('ucRanking').replaceChildren();
       $('ucWhite').checked=false;
       $('ucSeconds').value=games.undercover.clueSeconds;
+      $('ucVoteSeconds').value=games.undercover.voteSeconds;
       $('ucRetry').textContent='';
       if(state){
         stopEffect();
@@ -1086,6 +1093,7 @@
       $('members').hidden=$('roomStatus').hidden=false;
       $('ucWhite').checked=false;
       $('ucSeconds').value=games.undercover.clueSeconds;
+      $('ucVoteSeconds').value=games.undercover.voteSeconds;
     }
     if($('managePlayers').open)$('managePlayers').close();
     if($('toolMenu').open)$('toolMenu').close();

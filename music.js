@@ -184,7 +184,7 @@ window.roomMusicUI=(()=>{
     get revision(){return revision},
     sync(s,current){
       const owner=s.display?s.you===-1:s.you===0;
-      const playing=owner&&s.phase==='playing'&&s.mode!=='mouse';
+      const playing=owner&&s.phase==='playing';
       $('privateAmbience').hidden=!playing||s.display;
       $('roomAmbience').hidden=!playing||!s.display;
       ambience.setMode(playing?s.mode:null);

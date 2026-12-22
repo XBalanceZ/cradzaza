@@ -1019,6 +1019,30 @@ test('Undercover clue deadlines advance once, reset on early pass and stop at di
   assert.equal(end.cluesDone,4);
 });
 
+test('Undercover validates the vote timer and uses it again in a runoff',()=>{
+  for(const duration of [undefined,1,90,300]){
+    let time=1000;
+    const g=undercoverRoom(3,()=>0,()=>time);
+    for(const voteSeconds of [0,301,1.5,'30',null]){
+      assert.throws(()=>g.send(-1,'start',{voteSeconds}),{status:400});
+    }
+    g.send(-1,'start',{voteSeconds:duration});
+    g.send(-1,'startClues');
+    for(const runoff of [false,true]){
+      while(g.state(-1).stage==='clue')g.send(-1,'clueDone');
+      g.send(-1,'startVote',{voteSeconds:5});
+      const end=time+(duration??30)*1000;
+      assert.equal(g.state(-1).runoff,runoff);
+      assert.equal(g.state(-1).deadline,end);
+      assert.equal(g.state('p1').deadline,end);
+      time=end-1;
+      assert.equal(g.state(-1).stage,'vote');
+      time=end;
+      assert.equal(g.state(-1).stage,'clue');
+    }
+  }
+});
+
 test('Undercover custom clue time applies to every turn and expires on the server',()=>{
   let time=1000;
   const g=undercoverRoom(3,()=>0,()=>time);

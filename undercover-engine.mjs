@@ -68,7 +68,8 @@ export function createUndercoverEngine({code,initialVersion=1,pick=randomInt,now
     version++;
   }
 
-  function start(withWhite=false,clueSeconds=game.clueSeconds){
+  function start(withWhite=false,clueSeconds=game.clueSeconds,voteSeconds=game.voteSeconds){
+    check(Number.isInteger(voteSeconds) && voteSeconds>=1 && voteSeconds<=300,400);
     check(Number.isInteger(clueSeconds) && clueSeconds>=1 && clueSeconds<=300,400);
     check(!round && typeof withWhite==='boolean',400);
     check(members.size>=(withWhite?game.minPlayersWithWhite:game.minPlayers),400);
@@ -86,7 +87,7 @@ export function createUndercoverEngine({code,initialVersion=1,pick=randomInt,now
       [order[i],order[j]]=[order[j],order[i]];
     }
     outcome=null;
-    round={clueSeconds,roster:new Map([...members].map(([id,p])=>[id,p.name])),
+    round={clueSeconds,voteSeconds,roster:new Map([...members].map(([id,p])=>[id,p.name])),
       cycle:[...order],voteId:0,runoff:false,deadline:null,lastVote:null,
       stage:'preview',active:new Set(members.keys()),order,index:0,
       undercoverId,whiteId,majorityWord:pair[side],otherWord:pair[1-side]};
@@ -194,7 +195,7 @@ export function createUndercoverEngine({code,initialVersion=1,pick=randomInt,now
     switch(request.action){
       case 'start':
         check(actor===-1);
-        start(request.withWhite,request.clueSeconds);
+        start(request.withWhite,request.clueSeconds,request.voteSeconds);
         break;
       case 'startClues':
         check(actor===-1 && round?.stage==='preview');
@@ -210,7 +211,7 @@ export function createUndercoverEngine({code,initialVersion=1,pick=randomInt,now
         round.voteId++;
         round.voteVersion=version+1;
         round.ballots=new Map();
-        round.deadline=time+game.voteSeconds*1000;
+        round.deadline=time+round.voteSeconds*1000;
         break;
       case 'vote': {
         check(canVote(actor));
@@ -249,7 +250,7 @@ export function createUndercoverEngine({code,initialVersion=1,pick=randomInt,now
     const players=[...members.values()].map(p=>({...p,active:round?.active.has(p.id)??false}));
     const result={mode:'undercover',code,display:true,you:actor,version,roundId,
       phase:round?'playing':outcome?'finished':'waiting',stage:round?.stage??(outcome?'revealed':null),players,
-      serverNow,clueSeconds:round?.clueSeconds??game.clueSeconds,deadline:round?.deadline??null,voteId:round?.voteId??0,runoff:round?.runoff??false,
+      serverNow,voteSeconds:round?.voteSeconds??game.voteSeconds,clueSeconds:round?.clueSeconds??game.clueSeconds,deadline:round?.deadline??null,voteId:round?.voteId??0,runoff:round?.runoff??false,
       lastVote:structuredClone(round?.lastVote??outcome?.lastVote??null),
       ...(outcome?{result:structuredClone(outcome)}:{}),
       activeIds:round?[...round.active]:[],eliminatedIds:round?[...round.roster.keys()].filter(id=>!round.active.has(id)):[],

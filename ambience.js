@@ -7,6 +7,12 @@ const ambience=(()=>{
       pattern:[1,0,0,2,0,3,0,0],wave:'sine',decay:1.6},
     spy:{bpm:92,bars:[[40,55,59,62],[41,57,60,64],[40,55,59,64],[35,54,57,63]],
       pattern:[0,1,0,0,2,0,3,1],wave:'triangle',decay:.3},
+    // Short, offbeat plucks over a quiet bass, independent of secret actions.
+    mouse:{bpm:84,wave:'triangle',decay:.24,
+      bars:[[45,60,64,69],[40,59,64,67],[41,60,65,69],[40,59,64,68],
+        [45,60,64,69],[43,59,62,67],[38,57,62,65],[40,59,64,68]],
+      pattern:[0,1,2,0,0,3,0,2, 0,1,0,0,2,0,1,0,
+               0,0,2,3,0,1,0,0, 2,0,1,0,0,0,0,0]},
     undercover:{bpm:68,bars:[[38,57,62,65],[34,53,57,62],[43,55,58,62],[45,55,61,64]],
       pattern:[0,0,3,0,0,1,0,2],wave:'sine',decay:1.25}
   };
@@ -33,9 +39,20 @@ const ambience=(()=>{
     tone.start(time);
     tone.stop(time+length);
   }
+  const voice=document.getElementById('mouseVoice');
+  function mouseVolume(){
+    return voice&&!voice.paused&&!voice.ended&&!voice.error ? .10 : .62;
+  }
+  function mixVoice(){
+    if(active!=='mouse'||!bus)return;
+    const level=mouseVolume();
+    bus.gain.setTargetAtTime(level,context.currentTime,level < .2 ? .025 : .35);
+  }
+  for(const event of ['play','pause','ended','emptied','error'])voice?.addEventListener(event,mixVoice);
   function synth(theme){
     if(!context)return;
     bus=context.createGain();
+    if(theme===themes.mouse)bus.gain.value=mouseVolume();
     bus.connect(context.destination);
     const step=30/theme.bpm;
     let next=context.currentTime+.05,index=0;
@@ -48,7 +65,7 @@ const ambience=(()=>{
           for(const pitch of chord.slice(1))note(pitch-12,next,step*9,.025,'sine',step);
         }
         if(!beat||beat===4)note(chord[0],next,step*3,.07,'sine');
-        const part=theme.pattern[beat];
+        const part=theme.pattern[index%theme.pattern.length];
         if(part)note(chord[part]+(bar%8>=4&&beat===2?12:0),next,theme.decay,.04,theme.wave);
         next+=step;
         index++;
