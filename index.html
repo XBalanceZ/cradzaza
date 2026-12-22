@@ -19,6 +19,7 @@
         <section class="lobby">
             <small>✦　CRADZAZA　 /　 PARTY CLUB　✦</small>
             <h1>คืนนี้เล่นอะไรดี?</h1>
+            <button id="resumeRoom" class="main" hidden>กลับเข้าเกมเดิม</button>
             <button id="joinByCode">เข้าห้องด้วยรหัส</button>
             <div class="games" role="group" aria-label="เลือกเกม">
                 <button data-game="party" aria-pressed="true">
@@ -32,11 +33,11 @@
                     <span class="art spyArt"></span>
                     <strong>เกมตายสปายฟอล</strong>จับสายลับ · จอกลาง + มือถือ 3 คนขึ้นไป</button>
                 <button data-game="undercover" aria-pressed="false">
-                    <span class="art ucArt" aria-hidden="true">♠</span>
+                    <span class="art ucArt" aria-hidden="true"></span>
                     <strong>Undercover</strong>ตามหาคำต่าง · จอกลาง + มือถือ 3 คนขึ้นไป</button>
                 <button data-game="mouse" aria-pressed="false">
-                    <span class="art mouseArt" aria-hidden="true">🧀</span>
-                    <strong>หนูจดหมาย</strong>หลับตาแล้วฟังเวลา · จอกลาง + มือถือ</button>
+                    <span class="art mouseArt" aria-hidden="true"></span>
+                    <strong>หนูจดหมาย</strong>จับหนูขโมยชีส · จอกลาง + มือถือ</button>
             </div>
             <button class="main" id="start">เล่นบนเครื่องเดียว　→</button>
             <button id="screenHost">จอกลาง iPad · สร้างห้องพร้อม QR</button>
@@ -63,6 +64,7 @@
             <button id="playerCount" aria-haspopup="dialog" hidden></button>
             <dialog id="managePlayers" aria-labelledby="manageTitle">
                 <form method="dialog"><strong id="manageTitle">ผู้เล่นในห้อง</strong><button>ปิด</button></form>
+                <small>สถานะอิงจากการติดต่อล่าสุด การพักหน้าจออาจทำให้ขึ้นว่าออฟไลน์</small>
                 <div id="playerRows"></div>
             </dialog>
             <h1 id="roomTitle"></h1><span id="codeLabel">รหัสห้อง</span><b id="roomCode"></b>
@@ -83,12 +85,21 @@
                 </button>
                 <button class="main" id="pass" hidden>ส่งคิวถัดไป →</button>
             </div>
+            <label id="mouseSettings" hidden>เวลาตื่นต่อช่วง
+                <select id="mouseSeconds"></select>
+            </label>
             <button id="mouseTest" hidden>ทดสอบเสียงภาษาไทย</button>
             <section id="mousePhone" hidden>
-                <button id="mousePeek" aria-expanded="false">ดูการ์ดของฉัน</button>
+                <button id="mousePeek" aria-expanded="false" aria-controls="mouseFace mouseSecret">
+                    <img id="mouseBack" loading="lazy" alt="" src="output/imagegen/mouse/card-back.webp">
+                    <span id="mouseFace" hidden>
+                        <img id="mousePortrait" alt="">
+                        <span id="mouseRole"></span>
+                    </span>
+                    <span id="mousePeekLabel">แตะดูการ์ด</span>
+                </button>
                 <div id="mouseSecret" hidden>
-                    <img id="mousePortrait" alt="">
-                    <h2 id="mouseRole"></h2>
+                    <strong id="mouseTeam"></strong>
                     <p id="mouseLetter"></p>
                     <button id="mouseTake" class="main" hidden>🧀 หยิบชีส</button>
                     <select id="mouseRecruit" aria-label="เลือกลูกสมุน" hidden></select>
@@ -101,15 +112,15 @@
                     </form>
                 </div>
             </section>
-            <section id="mouseDecision" hidden></section>
             <section id="mouseBoard" hidden>
-                <img class="mouseCheese" src="output/imagegen/mouse/cheese.png" alt="ชีสเยิ้มสวมมงกุฎถือแก้วเบียร์">
+                <img loading="lazy" decoding="async" class="mouseCheese" src="output/imagegen/mouse/cheese.webp" alt="ชีสเยิ้มสวมมงกุฎถือแก้วเบียร์">
                 <h2 id="mouseCue" aria-live="polite"></h2>
+                <div id="mouseDetail"></div>
                 <span id="mouseTime" role="timer"></span>
-                <button id="mouseReplay" hidden>ฟังประกาศอีกครั้ง</button>
                 <span id="mouseAudioStatus" role="status"></span>
                 <audio id="mouseVoice" preload="auto"></audio>
             </section>
+            <section id="mouseDecision" hidden></section>
             <section id="ucBoard" hidden>
                 <h2 id="ucCue" aria-live="polite"></h2>
                 <strong id="ucTime" role="timer"></strong>
@@ -134,7 +145,7 @@
             </section>
             <div id="spyBoard" hidden>
                 <div id="spyFocus">
-                    <img id="spyArt" alt="" src="output/imagegen/spyfall/cropped/card-back.png">
+                    <img loading="lazy" decoding="async" id="spyArt" alt="" src="output/imagegen/spyfall/cropped/card-back.webp">
                     <div><small id="spyRound"></small>
                         <div id="spyClock" role="timer"></div>
                         <h2 id="spyCue" aria-live="polite"></h2>
@@ -154,7 +165,7 @@
                 </div>
                 <div id="spyPhone" hidden>
                     <button id="spyPeek" aria-pressed="false">
-                        <span id="spyBack"><img src="output/imagegen/spyfall/cropped/card-back.png"
+                        <span id="spyBack"><img loading="lazy" decoding="async" src="output/imagegen/spyfall/cropped/card-back.webp"
                                 alt=""><span>แตะเพื่อดูบทบาท</span></span>
                         <span id="spySecretBody" hidden></span>
                     </button>
@@ -166,10 +177,6 @@
                 <p id="spyMembers" hidden aria-live="polite"></p>
             </div>
             <button id="begin" hidden class="main">เริ่มเกม</button>
-            <details id="switchGame" hidden>
-                <summary>สลับเกม</summary>
-                <div id="gameOptions" class="gameCovers"></div>
-            </details>
             <div id="mine" hidden>
                 <div id="cover">
                     <div class="back"></div>
@@ -189,6 +196,7 @@
                     <p></p>
                 </details>
                 <div id="spyInviteSlot"></div>
+                <button id="spyManage" hidden>ผู้เล่นในห้อง</button>
                 <div id="spyMenuTools">
                     <button id="spyRulesMenu">กติกา</button><button id="spyHistoryMenu">ประวัติ</button>
                     <button id="spyCancel" hidden>รีเซ็ตเกม</button><button id="spyExitMenu">ออกจากห้อง</button>
@@ -271,6 +279,10 @@
         <details id="ucScores" hidden>
             <summary>ตารางคะแนน</summary>
             <ul id="ucRanking"></ul>
+        </details>
+        <details id="switchGame" hidden>
+            <summary>สลับเกม</summary>
+            <div id="gameOptions" class="gameCovers"></div>
         </details>
         <div id="toolItems"></div>
     </dialog>

@@ -1,4 +1,4 @@
-const CARD_BACK_IMAGE="card-back.jpg"; // ใส่ URL/Path รูปอื่นแทนได้
+const CARD_BACK_IMAGE="card-back.webp"; // ใส่ URL/Path รูปอื่นแทนได้
 const CUSTOM_BGM_URL=""; // ใส่ไฟล์ .mp3 ของคุณได้
 const $=id=>document.getElementById(id);
 let deck=[],drawn=[],isFlipping=false,timers=[];
@@ -82,20 +82,11 @@ $('mobileTools').onclick=()=>{
     ['#rules','#hist','#game .mute','#reset','#game .leave'];
   $('toolItems').replaceChildren();
   if(!$('online').hidden&&!$('privateAmbience').hidden)tools.unshift('#privateAmbience');
-  if(!$('online').hidden && $('table').matches('.ucTable.bigScreen.started')){
+  if(!$('online').hidden && !$('table').hidden && !$('playerCount').hidden){
     tools.unshift('#playerCount');
-    const change=document.createElement('details'),summary=document.createElement('summary');
-    summary.textContent='สลับเกม';
-    const covers=document.createElement('div');
-    covers.className='gameCovers';
-    change.append(summary,covers);
-    for(const target of $('gameOptions').children){
-      const button=target.cloneNode(true);
-      button.onclick=()=>{menu.close();target.click()};
-      covers.append(button);
-    }
-    $('toolItems').append(change);
   }
+  $('switchGame').open=false;
+  $('toolItems').before($('switchGame'));
   for(const selector of tools){
     const original=document.querySelector(selector);
     if(original.hidden)continue;

@@ -1,7 +1,8 @@
+import {matchesRound} from './round-version.mjs';
 import {randomInt} from 'node:crypto';
 import {createMouseLetter} from './mouse-letter.mjs';
 
-const hourLength = 10000;
+import mouse from './games/mouse.js';
 function requireRound(condition, message, status = 403) {
   if (!condition) throw Object.assign(new Error(message), {status});
 }
@@ -9,16 +10,16 @@ function requireRound(condition, message, status = 403) {
 export function createMouseEngine({code, initialVersion = 1, now = Date.now, pick = randomInt}) {
   const players = new Map();
   let version = initialVersion, nextId = 1, roundId = 0, round;
-  function finishVote() {
+  function finishVote(removed=false) {
     const counts = Object.fromEntries([...round.hours.keys()].map(id => [id, 0]));
     for (const id of round.votes.values()) counts[id]++;
     const highest = Math.max(...Object.values(counts));
     const leaders = Object.keys(counts).filter(id => highest && counts[id] === highest);
-    const caught = leaders.length === 1 && leaders[0] === round.thief;
+    const caught = removed || leaders.length === 1 && leaders[0] === round.thief;
     const thiefWon = round.stolen && !caught;
     const winners = [...round.hours.keys()].filter(id =>
       (id === round.thief || id === round.accomplice) === thiefWon);
-    round.result = {counts, thief:round.thief, accomplice:round.accomplice, caught, stolen:round.stolen, winners};
+    round.result = {counts, removed, thiefName:players.get(round.thief), accompliceName:players.get(round.accomplice), thief:round.thief, accomplice:round.accomplice, caught, stolen:round.stolen, winners};
   }
   function tick() {
     const time = now();
@@ -26,8 +27,8 @@ export function createMouseEngine({code, initialVersion = 1, now = Date.now, pic
       finishVote();
       version++;
     }
-    if (round && round.start !== null) {
-      const hour = Math.min(7, 1 + Math.floor((time - round.start) / hourLength));
+    if (round && !round.result && round.start !== null) {
+      const hour = Math.min(7, 1 + Math.floor((time - round.start) / round.hourLength));
       if (hour > round.hour) {
         round.hour = hour;
         version++;
@@ -41,8 +42,18 @@ export function createMouseEngine({code, initialVersion = 1, now = Date.now, pic
     version++;
     return id;
   }
-  function leave(id) {
-    if (round?.hours.has(id)) round = undefined;
+  function leave(id,removed=false) {
+    tick();
+    if (round?.hours.has(id) && !round.result) {
+      if (!removed) round = undefined;
+      else {
+        round.hours.delete(id);
+        round.votes.delete(id);
+        for (const [v,target] of round.votes) if (target===id) round.votes.delete(v);
+        if (id===round.thief) finishVote(true);
+        else if (round.hours.size===1 || (round.voteEnd && round.votes.size===round.hours.size)) finishVote();
+      }
+    }
     players.delete(id);
     version++;
   }
@@ -56,12 +67,16 @@ export function createMouseEngine({code, initialVersion = 1, now = Date.now, pic
   }
   function command(actor, request) {
     const time = tick();
-    requireRound(request.version === version && request.roundId === roundId, 'สถานะห้องเปลี่ยนแล้ว', 409);
+    const voting = request.action === 'vote' && round?.voteEnd && !round.result;
+    requireRound(matchesRound(request, roundId, version, voting ? round.voteVersion : undefined), 'สถานะห้องเปลี่ยนแล้ว', 409);
+    requireRound(!round?.result || request.action==='reset','จบรอบแล้ว');
     if (request.action === 'start') {
       requireRound(actor === -1 && !round, 'เฉพาะจอกลางในห้องรอ');
       requireRound(players.size > 0, 'รอผู้เล่น', 400);
       const ids = [...players.keys()];
-      round = {start:null, hour:0, hours:new Map(ids.map(id => [id, 1 + pick(6)])),
+      const seconds = request.hourSeconds === undefined ? mouse.durations[0] : request.hourSeconds;
+      requireRound(mouse.durations.includes(seconds), 'เวลาแต่ละช่วงไม่ถูกต้อง', 400);
+      round = {hourLength:seconds * 1000, start:null, hour:0, hours:new Map(ids.map(id => [id, 1 + pick(6)])),
         mail:createMouseLetter(ids, pick), sent:false, inspections:new Map(), accomplice:null};
       const candidates = ids.filter(id => !round.mail.isAuthor(id));
       round.thief = candidates[pick(candidates.length)];
@@ -87,7 +102,10 @@ export function createMouseEngine({code, initialVersion = 1, now = Date.now, pic
     } else if (request.action === 'startVote') {
       requireRound(actor === -1 && round?.hour === 7 && !round.voteEnd && !round.result, 'เปิดโหวตไม่ได้');
       if (!round.stolen) finishVote();
-      else round.voteEnd = time + 30000;
+      else {
+        round.voteVersion = version + 1;
+        round.voteEnd = time + 30000;
+      }
     } else if (request.action === 'vote') {
       requireRound(round?.voteEnd && !round.result && round.hours.has(actor) &&
         !round.votes.has(actor), 'ลงคะแนนไม่ได้');
@@ -96,27 +114,31 @@ export function createMouseEngine({code, initialVersion = 1, now = Date.now, pic
       if (round.votes.size === round.hours.size) finishVote();
     } else if (request.action === 'sendLetter') {
       requireRound(round && round.hours.get(actor) === round.hour, 'ส่งได้เฉพาะช่วงที่ตื่น');
-      requireRound(round.mail.send(actor, request.recipient, request.text, true), 'ส่งจดหมายไม่ได้');
+      requireRound(round.hours.has(request.recipient) && round.mail.send(actor, request.recipient, request.text, true), 'ส่งจดหมายไม่ได้');
       round.sent = true;
     } else {
       requireRound(false, 'คำสั่งไม่ถูกต้อง', 400);
     }
     version++;
   }
-  function state(actor) {
-    const serverNow = tick();
-    const night = round && round.hour >= 1 && round.hour <= 6;
+  function state(actor,since) {
+    const serverNow=tick();
+    // Advance expired timers before considering an unchanged response.
+    if(since===version)return {code,display:true,you:actor,version,serverNow,unchanged:true};
+    const night = round && !round.result && round.hour >= 1 && round.hour <= 6;
     const view = {mode:'mouse', code, display:true, you:actor, version, roundId, serverNow,
       phase:round ? 'playing' : 'waiting', stage:round ? (night ? 'night' : 'morning') : null,
-      hour:night ? round.hour : null, deadline:night ? round.start + round.hour * hourLength : null,
+      hour:night ? round.hour : null, deadline:night ? round.start + round.hour * round.hourLength : null,
       players:[...players].map(([id,name]) => ({id,name,active:round?.hours.has(id) ?? false}))};
     if (round) {
+      view.hourSeconds = round.hourLength / 1000;
       if (round.hour === 0) {
         view.stage = round.start === null ? 'preview' : 'sleep';
         view.deadline = round.start;
       }
       if (actor === -1 || !night) view.cheesePresent = !round.stolen;
       if (round.result) {
+        view.deadline = null;
         view.phase = 'finished';
         view.stage = 'result';
         view.result = structuredClone(round.result);
@@ -127,15 +149,15 @@ export function createMouseEngine({code, initialVersion = 1, now = Date.now, pic
         view.eligibleCount = round.hours.size;
       }
     }
-    if (round?.hours.has(actor)) {
+    if (round?.hours.has(actor) && !round.result) {
       const hour = round.hours.get(actor);
       const isAuthor = round.mail.isAuthor(actor);
       const target = round.inspections.get(actor);
       view.private = {
         isAccomplice:actor === round.accomplice,
-        recruited:actor === round.thief ? round.accomplice : null,
+        recruited:actor === round.thief && players.has(round.accomplice) ? round.accomplice : null,
         canRecruit:canRecruit(actor), canInspect:canInspect(actor),
-        inspection:target && hour === round.hour ? {id:target,hour:round.hours.get(target)} : null,
+        inspection:target && players.has(target) && hour === round.hour ? {id:target,hour:round.hours.get(target)} : null,
         hour, isAuthor, sent:isAuthor && round.sent, isThief:actor === round.thief,
         canTake:actor === round.thief && hour === round.hour && !round.stolen,
         canVote:view.stage === 'vote' && !round.votes.has(actor), canSend:isAuthor && !round.sent && hour === round.hour,

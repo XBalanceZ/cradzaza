@@ -218,12 +218,12 @@ test('spy voting hides ballots, excludes late arrivals and retries stale votes s
   assert.throws(()=>g.send('p3','spyVote',{agree:1}),{status:400});
   assert.throws(()=>g.send('p1','spyGuess',{locationId:'cafe'}),{status:403});
   g.command('p3',yes);
-  assert.throws(()=>g.command('p4',yes),{status:409});
+  assert.throws(()=>g.command('p4',{...yes,version:yes.version-1}),{status:409});
   assert.throws(()=>g.send('p3','spyVote',{agree:true}),{status:403});
   assert.equal(g.state('p3').private.canVote,false);
   assert.equal(g.state('p4').private.canVote,true);
   assert.deepEqual(g.state(late).vote,{accuserId:'p2',targetId:'p1',castCount:2,eligibleCount:3});
-  const last=g.request('spyVote',{agree:true});
+  const last=yes;
   g.command('p4',last);
   assert.throws(()=>g.command('p4',last),{status:409});
   const end=g.state(-1);
@@ -460,8 +460,8 @@ test('spy room API authenticates QR joins, turns, guesses, restart and disconnec
   await api('spyVote',{...b,...stamp(vote),agree:true},403);
   const firstVote=await api('spyVote',{...c,...stamp(vote),agree:false});
   assert.equal(firstVote.vote.castCount,2);
-  await api('spyVote',{...late,...stamp(vote),agree:true},409);
-  const resumed=await api('spyVote',{...late,...stamp(firstVote),agree:true});
+  await api('spyVote',{...late,...stamp(timed),agree:true},409);
+  const resumed=await api('spyVote',{...late,...stamp(vote),agree:true});
   assert.equal(resumed.stage,'asking');
   const extra=await join('E');
   await api('leave',extra);
@@ -845,7 +845,8 @@ test('display removes players safely in card and spy rooms',async()=>{
     }else s=await api('draw',{...members[0],version:s.version});
     const result=await api('removePlayer',{...host,version:s.version,targetName:'A'});
     assert.equal(result.you,-1);
-    assert.equal(result.phase,mode==='spy'?'waiting':'playing');
+    if(mode==='spy' && result.phase==='finished')assert.equal(result.history.at(-1).reason,'spyRemoved');
+    else assert.equal(result.phase,'playing');
     assert.deepEqual(result.names??result.players.map(p=>p.name),['B','C']);
     await api('state',members[0],403);
     if(mode!=='spy')await api('draw',{...members[1],version:result.version});
@@ -1060,7 +1061,7 @@ test('Undercover secret ballots reject outsiders, self, duplicate and stale vote
   for(const id of [late,'p1',undefined])assert.throws(()=>g.vote('p1',id),{status:400});
   const stale=g.request('vote',{voteId:1,targetId:'p1'});
   g.vote('p1','p2');
-  assert.throws(()=>g.command('p3',stale),{status:409});
+  assert.throws(()=>g.command('p3',{...stale,version:stale.version-2}),{status:409});
   assert.throws(()=>g.vote('p1',null),{status:403});
   assert.equal(g.state('p1').private.canVote,false);
   assert.equal(g.state('p2').private.canVote,true);
@@ -1269,9 +1270,9 @@ test('Undercover API authenticates the roster and isolates words, votes and obse
   const partial=await state();
   assert.equal(partial.castCount,1);
   assert.ok(!JSON.stringify(partial).includes('ballots'));
-  await send('vote',phones.get(odd),{version:vote.version,targetId:null},409);
+  await send('vote',phones.get(odd),{version:vote.version-1,targetId:null},409);
   for(const id of vote.activeIds.filter(id=>id!==voter))
-    await send('vote',phones.get(id),{targetId:id===odd?null:odd});
+    await send('vote',phones.get(id),{version:vote.version,targetId:id===odd?null:odd});
   const end=await state();
   assert.equal(end.result.winner,'civilian');
   assert.equal(end.result.points[civilian],1);
@@ -1301,7 +1302,13 @@ test('Undercover API handles White, cancellation, removal and reset permissions'
   await send('start');
   assert.equal((await send('reset')).phase,'waiting');
   await send('start');
-  assert.equal((await send('removePlayer',host,{targetName:'คน1'})).phase,'waiting');
+  const removed=await send('removePlayer',host,{targetName:'คน1'});
+  if(removed.phase==='finished')assert.equal(removed.result.winner,'civilian');
+  else {
+    assert.equal(removed.stage,'preview');
+    assert.equal(removed.activeIds.length,4);
+    await send('reset');
+  }
   await api('state',phones.get('p1'),403);
   await send('start');
   await api('leave',phones.get('p2'));
@@ -1343,7 +1350,7 @@ test('Undercover switches both ways with every other mode without changing seats
 });
 
 test('Undercover web assets serve rules but keep engine and words private',async()=>{
-  for(const [url,status] of [['/games/undercover.js',200],...['card-back','civilian','undercover','mr-white'].map(id=>['/output/imagegen/undercover/'+id+'.png',200]),['/undercover-engine.mjs',404],['/undercover-words.mjs',404]]){
+  for(const [url,status] of [['/games/undercover.js',200],...['cover','card-back','civilian','undercover','mr-white'].map(id=>['/output/imagegen/undercover/'+id+'.png',200]),['/undercover-engine.mjs',404],['/undercover-words.mjs',404]]){
     const res={statusCode:200,setHeader(){},end(){}};
     await handle({method:'GET',url},res);
     assert.equal(res.statusCode,status);
@@ -1547,4 +1554,297 @@ test('mouse solo inspection expires, recruitment switches sides without changing
     time+=30000;
     assert.deepEqual(g.state(-1).result.winners,caught?[a,b,c]:[writer,thief]);
   }
+});
+
+test('mouse host selects a validated duration for all six wake windows',async()=>{
+  const {createMouseEngine}=await import('./mouse-engine.mjs');
+  for(const seconds of [10,15,20,30,45,60]){
+    let time=0;
+    const game=createMouseEngine({now:()=>time,pick:()=>0});
+    const player=game.join('A');
+    function send(actor,action,hourSeconds){
+      const {version,roundId}=game.state(actor);
+      game.command(actor,{version,roundId,action,hourSeconds});
+    }
+    assert.throws(()=>send(player,'start',seconds),{status:403});
+    for(const invalid of [null,0,5,'15',61])assert.throws(()=>send(-1,'start',invalid),{status:400});
+    send(-1,'start',seconds);
+    send(-1,'startNight',60);
+    time=4000;
+    for(let hour=1;hour<=6;hour++){
+      const end=time+seconds*1000;
+      assert.equal(game.state(-1).deadline,end);
+      assert.equal(game.state(player).hour,hour);
+      time=end-1;
+      assert.equal(game.state(player).hour,hour);
+      time++;
+    }
+    assert.equal(game.state(-1).stage,'morning');
+  }
+});
+
+test('game artwork uses cacheable WebP while room responses stay private',async()=>{
+  const paths=[
+    'card-back',
+    ...['cover','card-back','cheese','thief','letter','villager','accomplice'].map(id=>'output/imagegen/mouse/'+id),
+    ...['cover','card-back','civilian','undercover','mr-white'].map(id=>'output/imagegen/undercover/'+id),
+    ...['spy','card-back',...spy.locations.flatMap(l=>l.jobs.map(j=>j.id))].map(id=>'output/imagegen/spyfall/cropped/'+id)
+  ];
+  for(const path of paths){
+    const headers={};
+    let body;
+    await handle({method:'GET',url:'/'+path+'.webp'},{
+      setHeader(k,v){headers[k]=v},end(data){body=data}
+    });
+    assert.equal(headers['Content-Type'],'image/webp',path);
+    assert.equal(headers['Cache-Control'],'public, max-age=86400');
+    assert.equal(body.toString('ascii',0,4),'RIFF');
+    assert.equal(body.toString('ascii',8,12),'WEBP');
+  }
+  const headers={};
+  await handle({method:'GET',url:'/api/room'},{setHeader(k,v){headers[k]=v},end(){}});
+  assert.equal(headers['Cache-Control'],'no-store');
+});
+
+test('20 phones can submit from one snapshot in all three voting games',async t=>{
+  let time=Date.now();
+  t.mock.method(Date,'now',()=>time);
+  for(const mode of ['mouse','undercover','spy']){
+    const {code,token}=await api('create',{mode,display:true});
+    const host={code,token};
+    const phones=await Promise.all(Array.from({length:20},async(_,i)=>{
+      const joined=await api('join',{code,name:'คน'+i});
+      return {code,token:joined.token,id:joined.you};
+    }));
+    const stamp=({version,roundId,voteId})=>({version,roundId,voteId});
+    const state=()=>api('state',host);
+    const command=async action=>api(action,{...host,...stamp(await state())});
+    await command('start');
+    if(mode==='mouse'){
+      await command('startNight');
+      time+=4000;
+      const cards=await Promise.all(phones.map(p=>api('state',p)));
+      const i=cards.findIndex(s=>s.private.isThief);
+      time+=(cards[i].private.hour-1)*10000;
+      await api('takeCheese',{...phones[i],...stamp(await state())});
+      time+=60000;
+      await command('startVote');
+    }else if(mode==='undercover'){
+      await command('startClues');
+      for(const phone of phones)await command('clueDone');
+      await command('startVote');
+    }else{
+      const asking=await command('spyStartTimer');
+      const vote=await api('spyAccuse',{...phones[0],...stamp(asking),targetId:phones[1].id});
+      // The accuser is counted automatically and the accused cannot vote.
+      await Promise.all(phones.slice(2).map(p=>api('spyVote',{...p,...stamp(vote),agree:false})));
+      const resumed=await state();
+      assert.equal(resumed.stage,'asking');
+      time=resumed.deadline;
+    }
+    const start=await state();
+    assert.equal(start.stage,mode==='spy'?'finalVote':'vote');
+    const action=mode==='spy'?'spyFinalVote':'vote';
+    const ballot={...stamp(start),targetId:phones[0].id};
+    await api(action,{...phones[1],...ballot,roundId:start.roundId-1},409);
+    await api(action,{...phones[1],...ballot,version:start.version+1},409);
+    if(mode==='spy')await api('spyVote',{...phones[1],...stamp(start),agree:true},403);
+    await Promise.all(phones.map((p,i)=>api(action,{...p,...ballot,targetId:phones[i===0?1:0].id})));
+    const end=await state();
+    assert.equal(end.version,start.version+20);
+    if(mode==='mouse')assert.equal(end.result.counts[phones[0].id],19);
+    if(mode==='undercover')assert.equal(end.lastVote.counts[phones[0].id],19);
+    if(mode==='spy')assert.equal(end.phase,'finished');
+    await api(action,{...phones[1],...ballot},409);
+    await api('leave',host);
+  }
+});
+
+test('Spyfall rejects a previous accusation ballot during another accusation in the same round',()=>{
+  const g=playingSpy(5);
+  g.send('p1','spyAccuse',{targetId:'p2'});
+  const ballot=g.request('spyVote',{agree:false});
+  g.command('p3',ballot);
+  assert.throws(()=>g.command('p3',ballot),{status:403});
+  g.command('p4',ballot);
+  g.command('p5',ballot);
+  g.send('p2','spyAccuse',{targetId:'p1'});
+  assert.throws(()=>g.command('p3',ballot),{status:409});
+  assert.equal(g.state(-1).vote.castCount,1);
+});
+
+test('display presence follows authenticated polls, never changes turn or grants a removed token',async t=>{
+  let time=Date.now();
+  t.mock.method(Date,'now',()=>time);
+  for(const mode of ['party','choice','spy','undercover','mouse']){
+    const {code,token}=await api('create',{mode,display:true});
+    const host={code,token,presence:true,musicRevision:0};
+    const a=await api('join',{code,name:'A'});
+    const phone={code,token:a.token,musicRevision:0,presence:true};
+    const {version}=await api('join',{code,name:'B'});
+    const query={...host,since:version};
+    assert.deepEqual((await api('state',query)).presence,[0,0]);
+    time+=10000;
+    assert.deepEqual((await api('state',query)).presence,[1,1]);
+    time+=20000;
+    assert.deepEqual((await api('state',query)).presence,[2,2]);
+    const minimal=await api('state',{...phone,since:version});
+    assert.equal(minimal.unchanged,true);
+    assert.equal(minimal.presence,undefined);
+    assert.ok(JSON.stringify(minimal).length<64);
+    assert.deepEqual((await api('state',query)).presence,[0,2]);
+    const resumed=await api('state',phone);
+    assert.equal(resumed.you,a.you);
+    assert.equal(resumed.version,version);
+    assert.equal(resumed.presence,undefined);
+    await api('removePlayer',{...host,version,targetName:'A'});
+    await api('state',{...phone,since:version+1},403);
+    await api('leave',host);
+  }
+});
+
+test('Spyfall removal repairs questions, accusations and final votes; spy removal awards civilians',()=>{
+  const g=playingSpy(7);
+  g.send('p1','spyAsk',{targetId:'p2'});
+  g.send('p3','spyAccuse',{targetId:'p4'});
+  g.leave('p2',true);
+  assert.equal(g.state(-1).vote.eligibleCount,5);
+  g.leave('p4',true);
+  assert.equal(g.state(-1).stage,'asking');
+  assert.equal(g.state(-1).askerId,'p1');
+  g.send('p1','spyAsk',{targetId:'p3'});
+  g.send('p3','spyAnswer');
+  g.leave('p3',true);
+  assert.notEqual(g.state(-1).askerId,'p3');
+  g.setTime(g.state(-1).deadline);
+  g.send('p5','spyFinalVote',{targetId:'p6'});
+  g.leave('p6',true);
+  assert.equal(g.state('p5').private.canVote,true);
+  g.leave('p1',true);
+  assert.equal(g.state(-1).history[0].winner,'civilians');
+  assert.equal(g.state(-1).history[0].reason,'spyRemoved');
+});
+
+test('Undercover removal skips the speaker, discards affected votes and settles remaining sides',()=>{
+  const g=undercoverRoom(6);
+  g.send(-1,'start');
+  g.send(-1,'startClues');
+  const {order}=g.state(-1);
+  g.leave(order[0],true);
+  assert.equal(g.state(-1).speakerId,order[1]);
+  const v=votingRoom(6);
+  v.vote('p2','p3');
+  v.vote('p3','p1');
+  v.leave('p3',true);
+  assert.equal(v.state(-1).castCount,0);
+  assert.equal(v.state(-1).eligibleCount,5);
+  assert.ok(v.state('p2').private.canVote);
+  v.leave('p1',true);
+  assert.equal(v.state(-1).result.winner,'civilian');
+  const w=votingRoom(6,true);
+  w.elect('p2');
+  assert.equal(w.state(-1).stage,'whiteGuess');
+  w.leave('p2',true);
+  assert.equal(w.state(-1).stage,'clue');
+});
+
+test('mouse removal preserves remaining roles and closes theft on thief removal',async()=>{
+  const {createMouseEngine}=await import('./mouse-engine.mjs');
+  let time=0;
+  const g=createMouseEngine({pick:()=>0,now:()=>time});
+  const [writer,thief,helper,a,b]=['A','B','C','D','E'].map(name=>g.join(name));
+  function send(actor,action,targetId){
+    const {version,roundId}=g.state(actor);
+    g.command(actor,{version,roundId,action,targetId});
+  }
+  send(-1,'start');send(-1,'startNight');
+  const before=g.state(-1);
+  time=4000;
+  assert.equal(g.state(-1,before.version).stage,'night');
+  send(thief,'takeCheese');send(thief,'recruit',helper);
+  time+=60000;
+  send(-1,'startVote');
+  send(writer,'vote',b);send(b,'vote',a);
+  g.leave(b,true);
+  assert.equal(g.state(-1).eligibleCount,4);
+  assert.equal(g.state(-1).castCount,0);
+  assert.ok(g.state(writer).private.canVote);
+  g.leave(thief,true);
+  const result=g.state(-1).result;
+  assert.equal(result.thiefName,'B');
+  assert.equal(result.removed,true);
+  assert.deepEqual(result.winners,[writer,a]);
+  g.leave(helper,true);
+  assert.equal(g.state(-1).result.accompliceName,'C');
+});
+
+test('removing a previous speaker does not extend the current clue deadline',()=>{
+  let time=0;
+  const g=undercoverRoom(6,()=>0,()=>time);
+  g.send(-1,'start');
+  g.send(-1,'startClues');
+  const previous=g.state(-1).speakerId;
+  g.send(-1,'clueDone');
+  const current=g.state(-1);
+  time+=1000;
+  g.leave(previous,true);
+  assert.equal(g.state(-1).deadline,current.deadline);
+  assert.equal(g.state(-1).speakerId,current.speakerId);
+});
+
+test('mouse display resets an active vote, preserves seats and rejects an earlier round reset',async t=>{
+  let now=Date.now();
+  t.mock.method(Date,'now',()=>now);
+  const {code,token}=await api('create',{mode:'mouse',display:true});
+  const host={code,token};
+  const phones=[];
+  for(const name of ['A','B','C']){
+    const player=await api('join',{code,name});
+    phones.push({code,token:player.token,id:player.you});
+  }
+  const stamp=({roundId,version})=>({roundId,version});
+  const command=async action=>api(action,{...host,...stamp(await api('state',host))});
+  await command('start');
+  await command('startNight');
+  const hands=await Promise.all(phones.map(p=>api('state',p)));
+  const i=hands.findIndex(s=>s.private.isThief);
+  now+=4000+10000*(hands[i].private.hour-1);
+  await api('takeCheese',{...phones[i],...stamp(await api('state',host))});
+  now+=60000;
+  const vote=await command('startVote');
+  await api('reset',{...phones[0],...stamp(vote)},403);
+  await api('vote',{...phones[0],...stamp(vote),targetId:phones[1].id});
+  await api('reset',{...host,...stamp(vote)},409);
+  const waiting=await command('reset');
+  assert.equal(waiting.phase,'waiting');
+  assert.equal(waiting.deadline,null);
+  assert.deepEqual(waiting.players.map(p=>p.id),phones.map(p=>p.id));
+  for(const phone of phones)assert.equal((await api('state',phone)).private,undefined);
+  const next=await command('start');
+  await api('reset',{...host,version:next.version,roundId:vote.roundId},409);
+  assert.equal((await api('state',host)).stage,'preview');
+  await api('leave',host);
+});
+
+test('only the thief can recruit after taking cheese and before the wake window ends',async()=>{
+  const {createMouseEngine}=await import('./mouse-engine.mjs');
+  let time=0;
+  const game=createMouseEngine({now:()=>time,pick:()=>0});
+  const thief=game.join('A'),other=game.join('B'),target=game.join('C');
+  function send(actor,action){
+    const {roundId,version}=game.state(actor);
+    game.command(actor,{roundId,version,action,targetId:target});
+  }
+  send(-1,'start');
+  assert.equal(game.state(thief).private.canRecruit,false);
+  send(-1,'startNight');
+  time=4000;
+  assert.equal(game.state(thief).private.canRecruit,false);
+  send(thief,'takeCheese');
+  assert.equal(game.state(thief).private.canRecruit,true);
+  assert.equal(game.state(other).private.canRecruit,false);
+  assert.throws(()=>send(other,'recruit'),{status:403});
+  time=14000;
+  assert.equal(game.state(thief).private.canRecruit,false);
+  assert.throws(()=>send(thief,'recruit'),{status:403});
 });

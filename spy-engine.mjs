@@ -1,3 +1,4 @@
+import {matchesRound} from './round-version.mjs';
 import {randomInt} from 'node:crypto';
 import spy from './games/spy.js';
 
@@ -15,16 +16,16 @@ export function createSpyEngine({code,initialVersion=1,now=Date.now,pick=randomI
 
   function finish(reason){
     const {spyId,locationId,roles,vote}=round;
-    const civilians=reason==='caught' || reason==='wrongGuess';
+    const civilians=reason==='spyRemoved' || reason==='caught' || reason==='wrongGuess';
     const points={};
     for(const id of roles.keys()){
       let value=0;
-      if(civilians && id!==spyId) value=id===vote?.accuserId?2:1;
+      if(civilians && id!==spyId) value=reason==='caught' && id===vote?.accuserId?2:1;
       if(!civilians && id===spyId) value=reason==='survived'?2:4;
       points[id]=value;
       members.get(id).score+=value;
     }
-    history.push({roundId,locationId,spyId,winner:civilians?'civilians':'spy',reason,points});
+    history.push({roundId,locationId,spyId,...(reason==='spyRemoved'?{spyName:members.get(spyId).name}:{}),winner:civilians?'civilians':'spy',reason,points});
     round=null;
     phase='finished';
   }
@@ -37,7 +38,7 @@ export function createSpyEngine({code,initialVersion=1,now=Date.now,pick=randomI
   function startFinalVote(time){
     Object.assign(round,{stage:'finalVote',deadline:time+round.voteMinutes*60000,
       askerId:null,answererId:null,blockedId:null,
-      vote:{ballots:new Map()}});
+      vote:{openedVersion:version+1,ballots:new Map()}});
   }
 
   function discussing(){
@@ -97,10 +98,43 @@ export function createSpyEngine({code,initialVersion=1,now=Date.now,pick=randomI
     return id;
   }
 
-  function leave(id){
+  function kick(id,time){
+    round.roles.delete(id);
+    if(id===round.spyId)return finish('spyRemoved');
+    if(round.roles.size===1)return finish('survived');
+    const vote=round.vote;
+    if(vote){
+      vote.ballots.delete(id);
+      for(const [v,target] of vote.ballots)if(target===id)vote.ballots.delete(v);
+      if(round.stage==='finalVote'){
+        if(vote.ballots.size===round.roles.size)resolveFinalVote();
+        return;
+      }
+      if(id===vote.accuserId || id===vote.targetId){
+        round.stage=vote.previous;
+        round.deadline=time+vote.remaining;
+        round.vote=null;
+      }else if(vote.ballots.size===round.roles.size-1){
+        resolveVote(time);
+        if(!round)return;
+      }
+    }
+    if(round.roles.size===2 || round.blockedId===id)round.blockedId=null;
+    if(round.askerId===id || round.answererId===id){
+      if(round.askerId===id)round.askerId=round.answererId??round.roles.keys().next().value;
+      round.answererId=round.blockedId=null;
+      if(round.vote)round.vote.previous='asking';
+      else round.stage='asking';
+    }
+  }
+
+  function leave(id,removed=false){
     check(members.has(id));
-    tick();
-    if(round?.roles.has(id)) cancel();
+    const time=tick();
+    if(round?.roles.has(id)){
+      if(removed)kick(id,time);
+      else cancel();
+    }
     members.delete(id);
     version++;
   }
@@ -134,7 +168,9 @@ export function createSpyEngine({code,initialVersion=1,now=Date.now,pick=randomI
   function command(actor,request){
     check(actor===-1 || members.has(actor));
     const time=tick();
-    check(request.version===version && request.roundId===roundId,409);
+    const ballot=(request.action==='spyVote' && round?.stage==='voting') ||
+      (request.action==='spyFinalVote' && round?.stage==='finalVote');
+    check(matchesRound(request,roundId,version,ballot?round.vote.openedVersion:undefined),409);
     const {action,targetId}=request;
     switch(action){
       case 'start':
@@ -155,7 +191,7 @@ export function createSpyEngine({code,initialVersion=1,now=Date.now,pick=randomI
         break;
       case 'spyAnswer':
         check(round?.stage==='answering' && actor===round.answererId);
-        round.blockedId=round.askerId;
+        round.blockedId=round.roles.size>2?round.askerId:null;
         round.askerId=actor;
         round.answererId=null;
         round.stage='asking';
@@ -163,13 +199,13 @@ export function createSpyEngine({code,initialVersion=1,now=Date.now,pick=randomI
       case 'spyAccuse':
         check(canAccuse(actor) && actor!==targetId && round.roles.has(targetId));
         if(discussing()) round.accusedBy.add(actor);
-        round.vote={accuserId:actor,targetId,ballots:new Map([[actor,true]]),
+        round.vote={openedVersion:version+1,accuserId:actor,targetId,ballots:new Map([[actor,true]]),
           previous:round.stage,remaining:round.deadline-time};
         round.stage='voting';
         round.deadline=time+30000;
         break;
       case 'spyVote':
-        check(canVote(actor));
+        check(round?.stage==='voting' && canVote(actor));
         check(typeof request.agree==='boolean' || request.agree===null,400);
         round.vote.ballots.set(actor,request.agree);
         if(round.vote.ballots.size===round.roles.size-1) resolveVote(time);
@@ -195,9 +231,11 @@ export function createSpyEngine({code,initialVersion=1,now=Date.now,pick=randomI
     version++;
   }
 
-  function state(actor){
+  function state(actor,since){
     check(actor===-1 || members.has(actor));
     const serverNow=tick();
+    // Advance expired timers before considering an unchanged response.
+    if(since===version)return {code,display:true,you:actor,version,serverNow,unchanged:true};
     const role=round?.roles.get(actor);
     const vote=round?.vote;
     return {

@@ -186,7 +186,7 @@ body:has(#game:not([hidden]),#end:not([hidden]),#online:not([hidden]) #table:not
   .games{grid-template-columns:repeat(5,minmax(0,1fr))}
 }
 .games [data-game=spy]{background:#241521}
-.spyArt{background:#170f22 url("output/imagegen/spyfall/cropped/spy.png") center 39%/cover}
+.spyArt{background:#170f22 url("output/imagegen/spyfall/cropped/spy.webp") center 39%/cover}
 #screenHost.main,.spyTable .main{background:linear-gradient(110deg,#9e1532,#e13542);color:white;box-shadow:0 6px 22px #bb183644;font-size:1rem}
 #online:has(.spyTable:not(.waitingRoom)){background:radial-gradient(ellipse at top left,#471628,transparent 60%),#0d0c16}
 body:has(.spyTable:not(.waitingRoom)) .snow{display:none}
@@ -240,7 +240,7 @@ body:has(.spyTable:not(.waitingRoom)) .snow{display:none}
 #spyMenuTools{margin-top:16px;justify-content:center}
 #spyMenu #spyScores{margin:16px 0;max-height:42dvh}
 #online #spyInviteSlot #invite{position:static;margin-top:12px}
-.spyTable.phone #spyArt,.spyTable.inRound :is(#roomTitle,#roomCode,#spyCount,#spyRound,#spyControls){display:none}
+.spyTable.phone #spyArt:not(.winnerCard),.spyTable.inRound :is(#roomTitle,#roomCode,#spyCount,#spyRound,#spyControls){display:none}
 .phone.inRound #spyFocus{padding:0;background:none;border:none}
 .phone.inRound #spyCue{margin:2px 0}
 #online #table.spyTable.phone.inRound{grid-template-columns:minmax(0,1fr)}
@@ -272,13 +272,13 @@ body:has(.spyTable:not(.waitingRoom)) .snow{display:none}
 .spyTable.inRound:not(.phone) #spyClock{font-size:min(28vw,50dvh);white-space:nowrap;letter-spacing:-.06em;color:#ffe1aa;text-shadow:0 0 60px #ef34464d}
 .spyTable.inRound.deciding:not(.phone) #spyFocus>div{display:flex;flex-direction:column;gap:1dvh}
 .spyTable.inRound.deciding:not(.phone) #spyCue{order:-1;font-size:clamp(18px,min(5vw,6dvh),64px);margin:0}
-.spyTable.inRound.deciding:not(.phone) #spyClock{font-size:min(24vw,30dvh);color:#ff7785}
+.spyTable.inRound.deciding:not(.phone) #spyClock{font-size:min(21vw,30dvh);color:#ff7785}
 .spyTable.inRound.deciding:not(.phone) #spyDetail{font-size:clamp(14px,3dvh,32px)}
 @media(min-width:680px){
   /* Large QR beside the lobby and results. */
   #online #table.spyTable:not(.inRound):has(> #invite:not([hidden])){grid-template-columns:32% minmax(0,1fr);column-gap:24px}
   .spyTable:not(.inRound) > #invite{grid-column:1;grid-row:1/5;position:sticky;top:78px;align-self:start}
-  .spyTable:not(.inRound):has(> #invite:not([hidden])) > :is(#roomTitle,#roomCode,#spyBoard,#begin,#switchGame){grid-column:2}
+  .spyTable:not(.inRound):has(> #invite:not([hidden])) > :is(#roomTitle,#roomCode,#spyBoard,#begin){grid-column:2}
 }
 
 #roomMusic{overflow-wrap:anywhere;display:flex;align-items:center;gap:6px;max-width:calc(100vw - 24px - env(safe-area-inset-right,0px));position:fixed;z-index:7;top:calc(64px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px))}
@@ -321,8 +321,8 @@ body:has(.spyTable:not(.waitingRoom)) .snow{display:none}
 #youtubePlayer iframe{display:block;width:100%;height:200px;border:0}
 
 /* Undercover */
-.ucArt,#ucPeek{background:radial-gradient(ellipse at top,#393540,#121018 80%);outline:1px solid #d8bc80;outline-offset:-8px;color:#ffe4ab}
-.ucArt{font:5rem Georgia,serif;text-shadow:0 3px 18px #ffd57155}
+#ucPeek{background:radial-gradient(ellipse at top,#393540,#121018 80%);outline:1px solid #d8bc80;outline-offset:-8px;color:#ffe4ab}
+.ucArt{background:#1a1018 url("output/imagegen/undercover/cover.webp") center/cover no-repeat}
 #online:has(.ucTable){background:radial-gradient(ellipse at top,#343341,transparent 75%),#100f16}
 #online #table.ucTable{gap:8px;min-width:0;grid-template-columns:minmax(0,1fr)}
 #online #ucBoard{width:100%;gap:10px;grid-template-columns:minmax(0,1fr)}
@@ -353,16 +353,16 @@ body:has(.spyTable:not(.waitingRoom)) .snow{display:none}
 }
 #ucPeek::before{
   content:"";display:block;aspect-ratio:3/4;
-  background:url("output/imagegen/undercover/card-back.png") center/contain no-repeat
+  background:url("output/imagegen/undercover/card-back.webp") center/contain no-repeat
 }
 #ucPeek[aria-pressed=true]{font-size:1.4rem;line-height:1.35;padding-bottom:5px}
 #ucPeek small{display:block;font-size:.78rem;color:#ddd5c9;pointer-events:none}
 /* Both word holders see the same portrait, cropped inside the printed role labels. */
 #ucPeek[aria-pressed=true]:not(.whiteCard)::before{
-  background:url("output/imagegen/undercover/civilian.png") center 31% / 155% auto no-repeat;
+  background:url("output/imagegen/undercover/civilian.webp") center 31% / 155% auto no-repeat;
   filter:grayscale(1) sepia(.4)
 }
-#ucPeek.whiteCard::before{background-image:url("output/imagegen/undercover/mr-white.png")}
+#ucPeek.whiteCard::before{background-image:url("output/imagegen/undercover/mr-white.webp")}
 #ucPeek:focus-visible{outline:2px solid white;outline-offset:3px}
 #ucScores{margin:10px 0;overflow-wrap:anywhere}
 #ucScores summary,#ucList summary{color:#ffe4ab;cursor:pointer;padding:10px}
@@ -438,7 +438,7 @@ body:has(.ucTable) .snow{display:none}
 #online #table.ucTable.bigScreen.started{
   width:100%;grid-template-columns:minmax(0,1fr)
 }
-.ucTable.started :is(#roomTitle,#codeLabel,#roomCode,#playerCount,#switchGame){display:none}
+.ucTable.started :is(#roomTitle,#codeLabel,#roomCode,#playerCount){display:none}
 .ucTable.started #ucTime{
   position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);
   font-size:clamp(1.4rem,5vmin,3.5rem);font-variant-numeric:tabular-nums;white-space:nowrap
@@ -459,28 +459,87 @@ body:has(.ucTable) .snow{display:none}
   position:fixed;bottom:12px;left:12px;font-size:1rem
 }
 .ucTable.started #ucActions button{font-size:1.1rem}
-#toolItems summary{cursor:pointer;padding:10px;color:#ffe4ab}
 
-.mouseArt,#mouseBoard{background:radial-gradient(ellipse at center,#414060,#1b2137);color:#fff4ce}
-.mouseArt{font-size:clamp(42px,9vw,88px)}
-#online #mouseBoard{width:min(100%,46rem);text-align:center;padding:clamp(12px,3vh,32px);border-radius:24px}
-.mouseCheese{display:block;width:min(86%,40dvh,460px);height:auto;margin:auto}
-#mouseCue{font-size:clamp(26px,5vmin,58px);margin:.2em 0}
-#mouseTime{font-variant-numeric:tabular-nums}
-#mouseReplay{display:block;margin:12px auto 0}
-
-#mouseAudioStatus:empty{display:none}
-#mouseTest,#mouseReplay{min-height:44px;color:#ffe39d}
-#online:has(#mouseBoard:not([hidden])){background:radial-gradient(ellipse at top,#29294b,#0f1020)}
-#table:has(#mouseBoard:not([hidden])) :is(#roomTitle,#roomCode,#codeLabel){display:none}
-body:has(#mouseBoard:not([hidden])) .snow{display:none}
-#mousePhone,#mouseDecision{min-width:0;overflow-wrap:anywhere}
-#mousePeek,#mouseDecision button{min-height:46px}
+/* Mouse game */
+.mouseArt{background:#251820 url('output/imagegen/mouse/cover.webp') center/cover no-repeat}
+#online:has(.mouseTable){background:radial-gradient(ellipse at top,#343341,transparent 75%),#100f16}
+body:has(.mouseTable) .snow{display:none}
+#online #table.mouseTable{gap:10px;min-width:0}
+.mouseLobby #roomTitle{color:#ffe4ab;text-shadow:none}
+.mouseLobby.phone :is(#codeLabel,#roomTitle),.mouseRound :is(#roomTitle,#roomCode,#codeLabel,#playerCount){display:none}
+.mouseLobby.phone #roomCode{font-size:1.1rem}
+#online #table.mouseRound.bigScreen{width:100%;justify-items:center}
+#online:has(.mouseRound.bigScreen:not(.mouseResult)){padding-block:76px max(116px,17dvh);min-height:100dvh}
+#online #mouseBoard{width:100%;text-align:center;gap:0;justify-items:center}
+#mouseCue,.mouseRound #mouseDecision h2,.mouseTable #roomStatus{line-height:1.35;margin:0;text-wrap:balance}
+.mouseTable #roomStatus{font-size:1.18rem}
+.mouseTable #roomStatus small,#mouseDetail{display:block;color:#ded8e7;font-weight:400;font-size:1rem;line-height:1.5}
+#mouseDetail:empty,#mouseAudioStatus:empty{display:none}
+.mouseRound.bigScreen:not(.mouseResult) :is(#mouseCue,#mouseDecision h2){
+  font-size:clamp(2rem,min(9vw,11dvh),10rem);line-height:1.28;color:#ffe4ab;padding-block:.25em
+}
+.mouseRound.bigScreen :is(#mouseDetail,#mouseDecision){font-size:clamp(16px,3dvh,32px)}
+#online #mouseDecision{display:grid;gap:8px;justify-items:center;min-width:0;overflow-wrap:anywhere}
+#online .mouseRound.bigScreen #mouseDecision{width:min(100%,72vw)}
+#mouseDecision button,#mouseTake{width:100%;min-height:46px;overflow-wrap:anywhere}
+.mouseTable #begin,#mouseDecision button,#mouseTake{
+  background:linear-gradient(110deg,#efaf42,#ffe8aa);color:#161220;font-weight:bold;font-size:1.1rem
+}
+#online .mouseAction.bigScreen #mouseDecision{
+  position:fixed;bottom:calc(6dvh + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);
+  width:min(42vw,320px)
+}
+.mouseResult #mouseDecision button{max-width:320px}
+#mouseTime,#mouseVoteTime{white-space:nowrap;font-weight:bold;color:#ffe4ab;font-variant-numeric:tabular-nums}
+.bigScreen :is(#mouseTime,#mouseVoteTime){
+  position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);
+  font-size:clamp(1.4rem,5vmin,3.5rem)
+}
+.mouseCheese{width:min(78vw,36dvh,460px);height:auto}
+#mouseSeconds{font:inherit;color:#ffe39d;background:#211e2b;padding:9px;border:1px solid #88764f;border-radius:12px;min-height:44px}
+#mouseTest{min-height:44px;color:#ffe39d}
+#mousePhone{min-width:0;overflow-wrap:anywhere}
+#mousePeek{
+  width:min(100%,76vw,38dvh,390px);aspect-ratio:3/4;justify-self:center;
+  position:relative;padding:0;border:1px solid #dbaf63;border-radius:14px;overflow:hidden;
+  container-type:inline-size;background:#100f22;color:#ffe4ab;box-shadow:0 8px 24px #10081966
+}
+#mousePeek:disabled{opacity:1;cursor:default}
+#mousePeekLabel{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#mouseBack,#mouseFace,#mousePortrait{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover}
+#mouseRole{
+  display:block;position:absolute;inset:auto 0 0;line-height:1.38;padding:14% 3% 5%;
+  font-size:clamp(14px,6.4cqw,24px);font-weight:600;text-align:center;
+  background:linear-gradient(transparent,#100b18eb 35%,#100b18);text-shadow:0 1px 4px #000
+}
+#mouseRole span{font-size:1.23em;font-weight:700}
+#mouseTeam:empty{display:none}
+#mouseTeam{color:#d4adff}
 #mouseSecret,#mouseMail{display:grid;gap:10px;justify-items:center;min-width:0}
-#mousePortrait{width:min(55vw,30dvh,230px);border-radius:14px}
-#mouseRole,#mouseDecision h2{color:#ffe39d}
+#mouseSecret:not(:has(> :is(button,select,form):not([hidden]),> :is(p,strong):not(:empty))){display:none}
+@media(max-width:700px){
+  .bigScreen :is(#mouseTime,#mouseVoteTime){left:16px;transform:none}
+  #online .mouseAction.bigScreen #mouseDecision{width:calc(100vw - 136px);left:12px;transform:none}
+  .mouseAction #mouseDecision button{font-size:1rem;padding-inline:6px}
+}
+@media(max-height:520px){
+  .mouseCheese{width:22dvh}
+  #online:has(.mouseRound.bigScreen:not(.mouseResult)){padding-block:64px 84px}
+}
+#mouseRole,#mouseInsight,#mouseDecision h2:not([data-mouse-role]){color:#ffe39d}
+[data-mouse-role="villager"]{color:#84edc4}
+[data-mouse-role="thief"]{color:#ff9299}
+[data-mouse-role="accomplice"]{color:#d4adff}
+[data-mouse-role="letter"]{color:#88d6ff}
 #mouseLetter{white-space:pre-wrap;overflow-wrap:anywhere}
 #mouseLetter:empty{display:none}
 #mouseMail{width:100%}
 #mouseInsight:empty{display:none}
 #mouseRecruit,#mouseInspect,#mouseMail :is(select,textarea){max-width:85vw;width:100%;min-width:0;font:inherit;padding:10px;border-radius:12px;background:#132735;color:white}
+
+#spyArt.winnerCard,#mouseDecision .winnerCard{
+  width:min(32vw,22dvh,220px);max-width:100%;aspect-ratio:3/4;
+  object-fit:contain;border-radius:10px;transform:none;
+  filter:drop-shadow(0 5px 10px #0005)
+}
+#spyArt.winnerCard{flex:none;width:min(27%,22dvh,180px)}

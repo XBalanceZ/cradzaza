@@ -1,3 +1,4 @@
+import {matchesRound} from './round-version.mjs';
 import {randomInt} from 'node:crypto';
 import game from './games/undercover.js';
 import {wordPairs} from './undercover-words.mjs';
@@ -22,10 +23,47 @@ export function createUndercoverEngine({code,initialVersion=1,pick=randomInt,now
     return id;
   }
 
-  function leave(id){
+  function kick(id,time){
+    round.active.delete(id);
+    round.roster.delete(id);
+    round.cycle=round.cycle.filter(p=>p!==id);
+    const undercover=round.active.has(round.undercoverId);
+    const white=round.active.has(round.whiteId);
+    if(!undercover&&!white)return finish('civilian');
+    if(round.active.size===1)return finish(undercover?'undercover':'white');
+    if(round.active.size===2){
+      if(undercover)return finish('undercover');
+      if(round.stage!=='whiteGuess')guessStage(time);
+    }
+    const wasSpeaker=speaker()===id;
+    const index=round.order.indexOf(id);
+    if(index>=0){
+      round.order.splice(index,1);
+      if(index<round.index)round.index--;
+    }
+    if(round.stage==='whiteGuess'){
+      if(!white)nextCycle(time);
+      return;
+    }
+    if(!round.order.length)return nextCycle(time);
+    if(wasSpeaker){
+      if(round.index<round.order.length)startClue(time);
+      else {round.stage='discussion';round.deadline=null}
+    }
+    if(round.stage==='vote'){
+      round.ballots.delete(id);
+      for(const [v,target] of round.ballots)if(target===id)round.ballots.delete(v);
+      if(round.ballots.size===round.active.size)resolveVote(time);
+    }
+  }
+
+  function leave(id,removed=false){
     check(members.has(id));
-    tick();
-    if(round?.active.has(id))round=null;
+    const time=tick();
+    if(round?.active.has(id)){
+      if(removed)kick(id,time);
+      else round=null;
+    }
     members.delete(id);
     version++;
   }
@@ -151,7 +189,8 @@ export function createUndercoverEngine({code,initialVersion=1,pick=randomInt,now
   function command(actor,request){
     check(actor===-1||members.has(actor));
     const time=tick();
-    check(request.version===version && request.roundId===roundId,409);
+    const voting=request.action==='vote' && round?.stage==='vote';
+    check(matchesRound(request,roundId,version,voting?round.voteVersion:undefined),409);
     switch(request.action){
       case 'start':
         check(actor===-1);
@@ -169,6 +208,7 @@ export function createUndercoverEngine({code,initialVersion=1,pick=randomInt,now
         check(actor===-1 && round?.stage==='discussion');
         round.stage='vote';
         round.voteId++;
+        round.voteVersion=version+1;
         round.ballots=new Map();
         round.deadline=time+game.voteSeconds*1000;
         break;
@@ -201,9 +241,11 @@ export function createUndercoverEngine({code,initialVersion=1,pick=randomInt,now
     version++;
   }
 
-  function state(actor){
+  function state(actor,since){
     check(actor===-1||members.has(actor));
     const serverNow=tick();
+    // Advance expired timers before considering an unchanged response.
+    if(since===version)return {code,display:true,you:actor,version,serverNow,unchanged:true};
     const players=[...members.values()].map(p=>({...p,active:round?.active.has(p.id)??false}));
     const result={mode:'undercover',code,display:true,you:actor,version,roundId,
       phase:round?'playing':outcome?'finished':'waiting',stage:round?.stage??(outcome?'revealed':null),players,

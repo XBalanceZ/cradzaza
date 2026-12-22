@@ -2,6 +2,7 @@ import {execFile} from 'node:child_process';
 import {createServer} from 'node:http';
 import {randomBytes,randomInt} from 'node:crypto';
 import {readFileSync} from 'node:fs';
+import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 
 import {networkInterfaces} from 'node:os';
@@ -37,16 +38,26 @@ const games={party,choice,spy,undercover,mouse};
 const roomModes=new Set(Object.keys(games));
 const engines={mouse:createMouseEngine,spy:createSpyEngine,undercover:createUndercoverEngine};
 const assets=new Map();
-for(const file of ['index.html','styles.css','app.js','ambience.js','music.js','online.js','card-back.jpg',...['cheese','thief','letter','villager','accomplice'].map(id=>'output/imagegen/mouse/'+id+'.png'),...['sleep','hour-1','hour-2','hour-3','hour-4','hour-5','hour-6','morning'].map(cue=>'audio/mouse/'+cue+'.m4a'),...['card-back','civilian','undercover','mr-white'].map(id=>'output/imagegen/undercover/'+id+'.png'),...Object.keys(games).map(id=>'games/'+id+'.js')]){
-  const type={js:'text/javascript',css:'text/css',html:'text/html',jpg:'image/jpeg',png:'image/png',m4a:'audio/mp4'}[file.split('.').pop()];
+const spyImages=spy.locations.flatMap(location=>location.jobs.map(job=>job.id));
+const images=[
+  'card-back.jpg',
+  ...['cover','card-back','cheese','thief','letter','villager','accomplice'].map(id=>'output/imagegen/mouse/'+id+'.png'),
+  ...['cover','card-back','civilian','undercover','mr-white'].map(id=>'output/imagegen/undercover/'+id+'.png'),
+  ...[...spyImages,'spy','card-back'].map(id=>'output/imagegen/spyfall/cropped/'+id+'.png')
+];
+for(const file of images){
+  // Older open tabs may still request the original URL. Keep those files off the startup path.
+  assets.set('/'+file,{type:file.endsWith('.jpg')?'image/jpeg':'image/png',source:new URL(file,import.meta.url)});
+  const webp=file.replace(/\.(jpg|png)$/,'.webp');
+  assets.set('/'+webp,{type:'image/webp',body:readFileSync(new URL(webp,import.meta.url))});
+}
+for(const file of ['index.html','styles.css','app.js','ambience.js','music.js','online.js',
+  ...['sleep','hour-1','hour-2','hour-3','hour-4','hour-5','hour-6','morning'].map(cue=>'audio/mouse/'+cue+'.m4a'),
+  ...Object.keys(games).map(id=>'games/'+id+'.js')]){
+  const type={js:'text/javascript',css:'text/css',html:'text/html',m4a:'audio/mp4'}[file.split('.').pop()];
   assets.set('/'+file,{type,body:readFileSync(new URL(file,import.meta.url))});
 }
 assets.set('/',assets.get('/index.html'));
-const spyImages=spy.locations.flatMap(location=>location.jobs.map(job=>job.id));
-for(const id of [...spyImages,'spy','card-back']){
-  const file='output/imagegen/spyfall/cropped/'+id+'.png';
-  assets.set('/'+file,{type:'image/png',body:readFileSync(new URL(file,import.meta.url))});
-}
 const rooms=new Map();
 const ttl=2*60*60*1000;
 setInterval(()=>{
@@ -124,6 +135,7 @@ function play(request,origin){
   const screen=!!r?.screenToken && token===r.screenToken;
   const host=r?.screenToken?screen:i===0;
   requireThat(screen||i>=0,'ห้องหมดอายุหรือไม่มีสิทธิ์เข้าห้อง',403);
+  if(!screen)r.members[i].seen=Date.now();
   if(['addTrack','skipTrack','previousTrack'].includes(action)){
     requireThat(r.music,'ใช้ได้เฉพาะห้องจอกลาง',403);
     const music=r.music;
@@ -156,8 +168,10 @@ function play(request,origin){
     requireThat(version===current.version,'สถานะห้องเปลี่ยนแล้ว เลือกผู้เล่นอีกครั้ง',409);
     const target=r.members.find(member=>member.name===request.targetName);
     requireThat(target,'ไม่พบผู้เล่น');
-    // Apply the same turn and round rules as a voluntary departure.
-    play({action:'leave',code,token:target.token},origin);
+    if(r.engine){
+      r.engine.leave(target.id,true);
+      r.members.splice(r.members.indexOf(target),1);
+    }else play({action:'leave',code,token:target.token},origin);
     return play({action:'state',code,token},origin);
   }
   if(action==='switchGame'){
@@ -174,6 +188,7 @@ function play(request,origin){
     rooms.set(code,next);
     return play({action:'state',code,token},origin);
   }
+  const since=action==='state' && request.musicRevision===r.music?.revision ? request.since : undefined;
   const me=r.members[i];
   r.active=Date.now();
   if(r.engine){
@@ -196,7 +211,7 @@ function play(request,origin){
       requireThat(screen,'เฉพาะจอกลาง',403);
       r.engine.command(actor,{...request,action:r.mode==='spy'?'spyCancel':'reset'});
     }else if(!['create','join','state'].includes(action))r.engine.command(actor,request);
-    return {...r.engine.state(actor),token:issued};
+    return {...r.engine.state(actor,since),token:issued};
   }
   if(action==='invite'){
     requireThat(host && (screen || r.phase==='waiting'),'เฉพาะเจ้าของห้องที่เปิดรับผู้เล่น',403);
@@ -249,6 +264,7 @@ function play(request,origin){
     }else requireThat(false,'คำสั่งไม่ถูกต้อง');
     r.version++;
   }
+  if(since===r.version)return {unchanged:true,code,version:r.version,you:i,display:!!r.screenToken};
   // Only the shared screen receives the round log of public reveals.
   return {code,token:issued,mode:r.mode,version:r.version,phase:r.phase,
     names:r.members.map(m=>m.name),you:i,turn:r.turn,leftCount:r.deck.length+(r.extra||0),hand:screen?[]:[...me.hand],
@@ -275,8 +291,13 @@ export async function handle(req,res,fetchTitle=fetch){
   res.setHeader('Cache-Control','no-store');
   res.setHeader('X-Content-Type-Options','nosniff');
   if(req.method==='GET' && assets.has(req.url)){
-    const {type,body}=assets.get(req.url);
+    const {type,body,source}=assets.get(req.url);
+    if(type==='image/webp')res.setHeader('Cache-Control','public, max-age=86400');
     res.setHeader('Content-Type',type.startsWith('text/')?type+'; charset=utf-8':type);
+    if(source){
+      try{return res.end(await readFile(source))}
+      catch{res.statusCode=404;return res.end()}
+    }
     return res.end(body);
   }
   res.setHeader('Content-Type','application/json; charset=utf-8');
@@ -296,8 +317,19 @@ export async function handle(req,res,fetchTitle=fetch){
       if(item.videoId)void loadTitle(result.music,item,fetchTitle);
     }
     if(result.display){
-      const music=rooms.get(result.code).music;
+      const room=rooms.get(result.code);
+      const music=room.music;
+      if(result.you===-1 && request.presence){
+        const now=Date.now();
+        result.presence=room.members.map(m=>{
+          const age=now-m.seen;
+          return age>=30000?2:age>=10000?1:0;
+        });
+      }
       if(music && request.musicRevision!==music.revision)result.music=music;
+    }
+    if(result.unchanged){
+      return res.end(JSON.stringify({unchanged:true,serverNow:result.serverNow,presence:result.presence}));
     }
     res.end(JSON.stringify(result));
   }catch(e){
