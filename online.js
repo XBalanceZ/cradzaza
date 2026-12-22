@@ -730,6 +730,66 @@
     const text=$('mouseText').value.trim();
     if(text)send('sendLetter',false,{recipient:$('mouseTo').value,text});
   };
+  function renderMouseResult(s,active,decision){
+    const r=s.result;
+    const thiefWon=r.stolen&&!r.caught;
+    const role=thiefWon?'thief':'villager';
+    const make=(tag,text)=>{
+      const el=document.createElement(tag);
+      if(text!==undefined)el.textContent=text;
+      return el;
+    };
+    const card=make('img');
+    card.className='winnerCard';
+    card.src='output/imagegen/mouse/'+role+'.webp';
+    card.alt=thiefWon?'การ์ดฝ่ายหนูขโมย':'การ์ดฝ่ายหนูทั่วไป';
+    const summary=make('header');
+    const title=make('h2',thiefWon?'หนูขโมยชนะ':'หนูทั่วไปชนะ');
+    title.dataset.mouseRole=role;
+    const voted=r.stolen&&!r.removed;
+    const ranked=active.slice().sort((a,b)=>r.counts[b.id]-r.counts[a.id]);
+    const top=ranked.length?r.counts[ranked[0].id]:0;
+    const reason=r.removed?'หนูขโมยถูกนำออก':!r.stolen?'ชีสยังอยู่':r.caught?'จับหนูขโมยได้':
+      !top?'ไม่มีใครลงคะแนน':ranked.length>1&&r.counts[ranked[1].id]===top?'คะแนนเสมอ':'จับผิดคน';
+    const status=make('div',reason);
+    if(active.some(p=>p.id===s.you)){
+      const won=r.winners.includes(s.you);
+      const badge=make('strong',won?'คุณชนะ':'คุณแพ้');
+      badge.dataset.mouseRole=won?'villager':'thief';
+      status.prepend(badge);
+    }
+    summary.append(title,status);
+    decision.append(card,summary);
+    const panel=make('div');
+    panel.className='mouseTally';
+    const table=make('table');
+    const heading=table.createTHead().insertRow();
+    for(const label of ['ผู้เล่น','ฝ่าย',...(voted?['เสียงที่ได้']:[])])heading.append(make('th',label));
+    const body=table.createTBody();
+    for(const player of ranked){
+      const id=player.id;
+      const row=body.insertRow();
+      const name=row.insertCell();
+      name.textContent=player.name;
+      if(id===s.you){
+        row.className='myVoteRow';
+        name.append(make('small',' (คุณ)'));
+      }
+      const team=row.insertCell();
+      team.dataset.mouseRole=id===r.thief?'thief':id===r.accomplice?'accomplice':'villager';
+      team.textContent=id===r.thief?'หนูขโมย':id===r.accomplice?'ลูกสมุน':'หนูทั่วไป';
+      if(voted){
+        const count=row.insertCell();
+        count.textContent=r.counts[id];
+        if(top&&r.counts[id]===top)count.className='mostVotes';
+      }
+    }
+    panel.append(table);
+    decision.append(panel);
+    if(!active.some(p=>p.id===r.thief))summary.append(make('div','หนูขโมย · '+r.thiefName));
+    if(r.accomplice&&!active.some(p=>p.id===r.accomplice))summary.append(make('div','ลูกสมุน · '+r.accompliceName));
+    if(s.you===-1)decision.append(actionButton('กลับห้องรอ',()=>send('reset')));
+  }
   function renderMouseActions(s,previous){
     const personal=s.private;
     const active=s.players.filter(p=>p.active);
@@ -766,33 +826,7 @@
       }
     }
     if(s.result){
-      const result=s.result;
-
-      const title=document.createElement('h2');
-      const thiefWon=result.stolen&&!result.caught;
-      title.dataset.mouseRole=thiefWon?'thief':'villager';
-      title.textContent=thiefWon?'หนูขโมยชนะ':'หนูทั่วไปชนะ';
-      const detail=document.createElement('div');
-      detail.textContent='หนูขโมย · '+result.thiefName+(result.removed?' (ถูกนำออก)':'');
-      const card=document.createElement('img');
-      card.className='winnerCard';
-      card.src='output/imagegen/mouse/'+(thiefWon?'thief':'villager')+'.webp';
-      card.alt=thiefWon?'การ์ดฝ่ายหนูขโมย':'การ์ดฝ่ายหนูทั่วไป';
-      decision.append(title,card,detail);
-      if(result.accomplice){
-        const line=document.createElement('div');
-        line.textContent='ลูกสมุนคือ '+result.accompliceName;
-        decision.append(line);
-      }
-      if(active.some(p=>p.id===s.you))title.textContent+=result.winners.includes(s.you)?' · คุณชนะ':' · คุณแพ้';
-      if(result.stolen){
-        for(const player of active){
-          const row=document.createElement('div');
-          row.textContent=player.name+' · '+result.counts[player.id]+' เสียง';
-          decision.append(row);
-        }
-      }else decision.append('ชีสยังอยู่');
-      if(host)decision.append(actionButton('กลับห้องรอ',()=>send('reset')));
+      renderMouseResult(s,active,decision);
     }else if(s.stage==='vote'){
       const progress=document.createElement('h2');
       progress.textContent='โหวตแล้ว '+s.castCount+'/'+s.eligibleCount;
@@ -840,11 +874,19 @@
       for(const seconds of games.mouse.durations){
         $('mouseSeconds').add(new Option(seconds+' วินาที',seconds));
       }
+      for(const seconds of games.mouse.voteDurations){
+        $('mouseVoteSeconds').add(new Option(seconds+' วินาที',seconds));
+      }
+      $('mouseVoteSeconds').value=games.mouse.defaultVoteSeconds;
     }
     if(host&&s.hourSeconds)$('mouseSeconds').value=s.hourSeconds;
+    if(host&&s.voteSeconds)$('mouseVoteSeconds').value=s.voteSeconds;
     renderMouseActions(s,previous);
     $('mouseBoard').hidden=!host||waiting||!!s.result||s.stage==='vote';
-    $('mouseBoard').querySelector('img').hidden=!night||!s.cheesePresent;
+    const gone=$('mouseCheeseGone');
+    if(host&&!gone.src)gone.src='output/imagegen/mouse/cheese-gone.webp';
+    $('mouseCheese').hidden=!host||!night||!s.cheesePresent;
+    gone.hidden=!host||!night||s.cheesePresent!==false;
     if(!host&&!waiting){
       const [cue,detail]=s.result?['','']:!s.private?['รอรอบถัดไป','คุณจะได้รับการ์ดเมื่อเริ่มรอบใหม่']:
         s.stage==='preview'?['จำบทบาทและเวลาตื่น','']:
@@ -1011,8 +1053,10 @@
   }
   $('logOpen').onclick=()=>{fillLog();$('roundLog').showModal()};
   $('roomRules').onclick=()=>{
-    if(state?.mode==='spy')modal('<h2>เกมตายสปายฟอล</h2><p>พลเรือนรู้สถานที่ สายลับต้องเนียน ถามตอบกันเองในวงได้เลย</p><p>ระหว่างถามตอบกล่าวหาได้คนละครั้ง และทุกคนยกเว้นผู้ถูกกล่าวหาลงเสียงพร้อมกันภายใน 30 วินาที ต้องเห็นด้วยทุกเสียง สายลับทายสถานที่ได้ครั้งเดียวทั้งช่วงถามตอบและช่วงโหวตรวม</p><p>เมื่อหมดเวลาถามตอบ ทุกคนโหวตผู้ต้องสงสัยหรืองดออกเสียงพร้อมกันภายใน 30 วินาที ผู้ได้คะแนนสูงสุดถูกกล่าวหา คะแนนเสมอหรือไม่มีคะแนนให้สายลับรอด จับถูกพลเรือนได้ 1 แต้ม ผู้กล่าวหาได้ 2 แทน สายลับทายผิดพลเรือนได้คนละ 1 ทายถูกหรือจับผิดคนสายลับได้ 4 รอดจนจบได้ 2</p>');
-    else if(state?.mode==='undercover')modal('<h2>Undercover</h2><p>'+games.undercover.rules.join('</p><p>')+'</p>');
+    if(state?.mode==='spy'||state?.mode==='undercover'){
+      const game=games[state.mode];
+      modal('<h2>'+game.title+'</h2><p>'+game.rules.join('</p><p>')+'</p>');
+    }
     else if(state)modal(games[state.mode].rules);
   };
   $('spyStartTimer').onclick=()=>send('spyStartTimer');
@@ -1098,7 +1142,10 @@
       if(!state || state.you===-1)payload.presence=true;
       if(state?.mode==='mouse'){
         payload.roundId=state.roundId;
-        if(action==='start')payload.hourSeconds=Number($('mouseSeconds').value);
+        if(action==='start'){
+          payload.hourSeconds=Number($('mouseSeconds').value);
+          payload.voteSeconds=Number($('mouseVoteSeconds').value);
+        }
       }
       if(state?.mode==='undercover')Object.assign(payload,{roundId:state.roundId,voteId:state.voteId});
       if(state?.mode==='spy'){

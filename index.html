@@ -85,9 +85,10 @@
                 </button>
                 <button class="main" id="pass" hidden>ส่งคิวถัดไป →</button>
             </div>
-            <label id="mouseSettings" hidden>เวลาตื่นต่อช่วง
-                <select id="mouseSeconds"></select>
-            </label>
+            <div id="mouseSettings" hidden>
+                <label>เวลาตื่นต่อช่วง<select id="mouseSeconds"></select></label>
+                <label>เวลาโหวต<select id="mouseVoteSeconds"></select></label>
+            </div>
             <button id="mouseTest" hidden>ทดสอบเสียงภาษาไทย</button>
             <section id="mousePhone" hidden>
                 <button id="mousePeek" aria-expanded="false" aria-controls="mouseFace mouseSecret">
@@ -113,7 +114,8 @@
                 </div>
             </section>
             <section id="mouseBoard" hidden>
-                <img loading="lazy" decoding="async" class="mouseCheese" src="output/imagegen/mouse/cheese.webp" alt="ชีสเยิ้มสวมมงกุฎถือแก้วเบียร์">
+                <img loading="lazy" decoding="async" id="mouseCheese" class="mouseCheese" src="output/imagegen/mouse/cheese.webp" alt="ชีสเยิ้มสวมมงกุฎถือแก้วเบียร์">
+                <img id="mouseCheeseGone" class="mouseCheese" hidden decoding="async" alt="ชีสหายไปแล้ว เหลือแต่มงกุฎกับแก้วเบียร์">
                 <h2 id="mouseCue" aria-live="polite"></h2>
                 <div id="mouseDetail"></div>
                 <span id="mouseTime" role="timer"></span>

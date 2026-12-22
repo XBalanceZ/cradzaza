@@ -496,14 +496,18 @@ body:has(.mouseTable) .snow{display:none}
   font-size:clamp(1.4rem,5vmin,3.5rem)
 }
 .mouseCheese{width:min(78vw,36dvh,460px);height:auto}
-#mouseSeconds{font:inherit;color:#ffe39d;background:#211e2b;padding:9px;border:1px solid #88764f;border-radius:12px;min-height:44px}
+#mouseSettings{display:grid;gap:8px;justify-content:center}
+#mouseSettings label{display:flex;align-items:center;justify-content:space-between;gap:16px}
+#mouseSettings select{font:inherit;color:#ffe39d;background:#211e2b;padding:9px;border:1px solid #88764f;border-radius:12px;min-height:44px}
 #mouseTest{min-height:44px;color:#ffe39d}
 #mousePhone{min-width:0;overflow-wrap:anywhere}
 #mousePeek{
   width:min(100%,76vw,38dvh,390px);aspect-ratio:3/4;justify-self:center;
   position:relative;padding:0;border:1px solid #dbaf63;border-radius:14px;overflow:hidden;
-  container-type:inline-size;background:#100f22;color:#ffe4ab;box-shadow:0 8px 24px #10081966
+  container-type:inline-size;background:transparent;color:#ffe4ab;box-shadow:0 8px 24px #10081966
 }
+#mousePeek[aria-expanded="true"]{background:#100f22}
+#mouseBack{opacity:.68;filter:brightness(1.35)}
 #mousePeek:disabled{opacity:1;cursor:default}
 #mousePeekLabel{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #mouseBack,#mouseFace,#mousePortrait{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover}
@@ -543,3 +547,40 @@ body:has(.mouseTable) .snow{display:none}
   filter:drop-shadow(0 5px 10px #0005)
 }
 #spyArt.winnerCard{flex:none;width:min(27%,22dvh,180px)}
+
+/* Mouse round recap */
+#online:has(.mouseResult){padding-block:72px 24px}
+#online #table.mouseResult{width:100%;grid-template-columns:minmax(0,1fr);justify-items:center}
+#online .mouseResult #mouseDecision{
+  width:min(100%,110dvh,90vw);grid-template-columns:34% minmax(0,1fr);
+  grid-template-areas:"art summary" "art votes" "art return";
+  align-items:center;justify-items:stretch;gap:1.1em 5%;text-align:left;
+  font-size:clamp(16px,min(1.65vw,2.55dvh),44px);line-height:1.45
+}
+#online .mouseResult #mouseDecision .winnerCard{
+  grid-area:art;width:100%;border-radius:5%;filter:drop-shadow(0 .5em 1.4em #0007)
+}
+.mouseResult #mouseDecision header{grid-area:summary;flex-direction:column;gap:.15em;text-align:center;color:#ddd9ea}
+.mouseResult #mouseDecision header h2{font-size:2.35em;margin-bottom:.12em}
+.mouseResult header strong{display:inline-block;margin-right:.65em;padding:.12em .65em;background:#ffffff12;border-radius:1em}
+.mouseTally{grid-area:votes;max-height:42dvh;overflow:auto;border-radius:.75em;background:#ffffff09;border:1px solid #ffffff16}
+.mouseTally table{width:100%;border-spacing:0;table-layout:fixed;font-size:inherit;font-variant-numeric:tabular-nums}
+.mouseTally :is(th,td){padding:.54em .85em;text-align:left}
+.mouseTally th{position:sticky;top:0;background:#34333f;color:#e1deed;font-size:.85em}
+.mouseTally th:first-child{width:42%}
+.mouseTally :is(th,td):nth-child(3){text-align:right;width:25%}
+.mouseTally tr+tr td{border-top:1px solid #ffffff14}
+.mouseTally .myVoteRow{background:#ffcc5714}
+.mouseTally :is(small,.mostVotes){color:#ffe39d;font-weight:bold}
+#online .mouseResult #mouseDecision button{grid-area:return;max-width:none;font-size:1em}
+#online .mouseResult.bigScreen #mouseDecision{width:min(110dvh,100vw - 2 * clamp(96px,18vmin,168px) - 48px)}
+@media(max-width:940px),(max-aspect-ratio:1/1){
+  #online .mouseResult #mouseDecision,#online .mouseResult.bigScreen #mouseDecision{
+    width:min(100%,560px);grid-template-columns:30% minmax(0,1fr);
+    grid-template-areas:"art summary" "votes votes" "return return";gap:16px 5%;
+    font-size:clamp(14px,4vw,20px)
+  }
+  .mouseResult #mouseDecision header h2{font-size:1.8em}
+  .mouseTally :is(th,td){padding:.65em .55em}
+  #online:has(.mouseResult.bigScreen){padding-bottom:calc(clamp(96px,18vmin,168px) + 72px)}
+}

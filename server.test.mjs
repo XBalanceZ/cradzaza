@@ -1586,7 +1586,7 @@ test('mouse host selects a validated duration for all six wake windows',async()=
 test('game artwork uses cacheable WebP while room responses stay private',async()=>{
   const paths=[
     'card-back',
-    ...['cover','card-back','cheese','thief','letter','villager','accomplice'].map(id=>'output/imagegen/mouse/'+id),
+    ...['cover','card-back','cheese','cheese-gone','thief','letter','villager','accomplice'].map(id=>'output/imagegen/mouse/'+id),
     ...['cover','card-back','civilian','undercover','mr-white'].map(id=>'output/imagegen/undercover/'+id),
     ...['spy','card-back',...spy.locations.flatMap(l=>l.jobs.map(j=>j.id))].map(id=>'output/imagegen/spyfall/cropped/'+id)
   ];
@@ -1847,4 +1847,31 @@ test('only the thief can recruit after taking cheese and before the wake window 
   time=14000;
   assert.equal(game.state(thief).private.canRecruit,false);
   assert.throws(()=>send(thief,'recruit'),{status:403});
+});
+
+test('mouse vote timer uses the host setting independently of wake windows',async()=>{
+  const {createMouseEngine}=await import('./mouse-engine.mjs');
+  for(const voteSeconds of [undefined,10,15,20,30,45,60,90,120]){
+    let time=0;
+    const game=createMouseEngine({now:()=>time,pick:()=>0});
+    const thief=game.join('A'), other=game.join('B');
+    function send(actor,action,seconds){
+      const {version,roundId}=game.state(actor);
+      game.command(actor,{version,roundId,action,voteSeconds:seconds,hourSeconds:15});
+    }
+    for(const invalid of [0,null,11,'30',121])assert.throws(()=>send(-1,'start',invalid),{status:400});
+    send(-1,'start',voteSeconds);
+    send(-1,'startNight');
+    time=4000;
+    send(thief,'takeCheese');
+    time+=90000;
+    send(-1,'startVote',45);
+    const end=time+(voteSeconds??30)*1000;
+    assert.equal(game.state(-1).deadline,end);
+    assert.equal(game.state(other).deadline,end);
+    time=end-1;
+    assert.equal(game.state(other).stage,'vote');
+    time++;
+    assert.equal(game.state(other).stage,'result');
+  }
 });

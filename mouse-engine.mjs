@@ -76,7 +76,9 @@ export function createMouseEngine({code, initialVersion = 1, now = Date.now, pic
       const ids = [...players.keys()];
       const seconds = request.hourSeconds === undefined ? mouse.durations[0] : request.hourSeconds;
       requireRound(mouse.durations.includes(seconds), 'เวลาแต่ละช่วงไม่ถูกต้อง', 400);
-      round = {hourLength:seconds * 1000, start:null, hour:0, hours:new Map(ids.map(id => [id, 1 + pick(6)])),
+      const voteSeconds = request.voteSeconds === undefined ? mouse.defaultVoteSeconds : request.voteSeconds;
+      requireRound(mouse.voteDurations.includes(voteSeconds), 'เวลาโหวตไม่ถูกต้อง', 400);
+      round = {voteSeconds, hourLength:seconds * 1000, start:null, hour:0, hours:new Map(ids.map(id => [id, 1 + pick(6)])),
         mail:createMouseLetter(ids, pick), sent:false, inspections:new Map(), accomplice:null};
       const candidates = ids.filter(id => !round.mail.isAuthor(id));
       round.thief = candidates[pick(candidates.length)];
@@ -104,7 +106,7 @@ export function createMouseEngine({code, initialVersion = 1, now = Date.now, pic
       if (!round.stolen) finishVote();
       else {
         round.voteVersion = version + 1;
-        round.voteEnd = time + 30000;
+        round.voteEnd = time + round.voteSeconds * 1000;
       }
     } else if (request.action === 'vote') {
       requireRound(round?.voteEnd && !round.result && round.hours.has(actor) &&
@@ -131,6 +133,7 @@ export function createMouseEngine({code, initialVersion = 1, now = Date.now, pic
       hour:night ? round.hour : null, deadline:night ? round.start + round.hour * round.hourLength : null,
       players:[...players].map(([id,name]) => ({id,name,active:round?.hours.has(id) ?? false}))};
     if (round) {
+      view.voteSeconds = round.voteSeconds;
       view.hourSeconds = round.hourLength / 1000;
       if (round.hour === 0) {
         view.stage = round.start === null ? 'preview' : 'sleep';
