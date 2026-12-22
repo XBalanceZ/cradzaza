@@ -382,12 +382,12 @@ test('spy catalog matches browser registration and role artwork',()=>{
     assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a',file);
   }
 });
-async function api(action,fields={},expected=200){
+async function api(action,fields={},expected=200,fetchTitle=async()=>({ok:false})){
   const req=Object.assign(Readable.from([JSON.stringify({...fields,action})]),{
     headers:{origin:'https://play.example.org','content-type':'application/json'},method:'POST',url:'/api/room'});
   let data;
   const res={statusCode:200,setHeader(){},end(text){data=JSON.parse(text)}};
-  await handle(req,res);
+  await handle(req,res,fetchTitle);
   assert.equal(res.statusCode,expected,JSON.stringify(data));
   return data;
 }
@@ -550,6 +550,9 @@ test('landing page loads the game scripts and assets',async()=>{
     return data.toString();
   }
   const html=await get('/');
+  assert.doesNotMatch(html,/id="videoSlot"|<iframe/);
+  assert.doesNotMatch(await get('/music.js'),/window.open/);
+  assert.match(html,/id="musicQueue"[^]*id="foldMusic"[^]*id="musicControls"/);
   assert.doesNotMatch(html,/openOnline|เล่นออนไลน์/);
   for(const id of ['start','screenHost','join','joinCode'])assert.ok(html.includes('id="'+id+'"'));
   assert.doesNotMatch(await get('/online.js'),/openOnline/);
@@ -745,5 +748,77 @@ test('only display can switch games, retaining seats and invalidating old comman
     }
     assert.equal((await api('invite',host)).url,'https://play.example.org/#join='+code);
   }
+  await api('leave',host);
+});
+
+test('direct audio links persist across games without consuming a game version',async()=>{
+  const {code,token}=await api('create',{mode:'party',display:true});
+  const host={code,token};
+  const joined=await api('join',{code,name:'A'});
+  const phone={code,token:joined.token};
+  const id='song';
+  for(const link of ['https://youtube.com.example/watch?v='+id,'https://youtu.be/bad','http://example.com/song.mp3','https://example.com/video.mp4','https://user:pass@example.com/a.mp3','javascript:alert(1)'])
+    await api('addTrack',{...phone,link},400);
+  await api('addTrack',{code,token:'bad',link:'https://example.com/song.mp3'},403);
+  for(const link of ['https://example.com/song.mp3','https://example.com/song.m4a','https://example.com/song.ogg'])
+    await api('addTrack',{...phone,link});
+  const {music,version}=await api('state',host);
+  assert.equal(version,joined.version);
+  assert.equal(music.tracks.length,3);
+  assert.deepEqual(music.tracks[0],{key:1,url:'https://example.com/song.mp3',title:id,by:'A'});
+  assert.equal((await api('state',{...phone,musicRevision:music.revision})).music,undefined);
+  const switched=await api('switchGame',{...host,version,mode:'spy'});
+  assert.deepEqual(switched.music,music);
+  await api('skipTrack',{...phone,key:1},403);
+  await api('skipTrack',{...host,key:1});
+  await api('skipTrack',{...host,key:1},409);
+  assert.equal((await api('state',phone)).music.tracks[0].key,2);
+  await api('leave',host);
+});
+
+test('direct audio titles use decoded filenames without query parameters',async()=>{
+  const {code,token}=await api('create',{mode:'choice',display:true});
+  const title='เพลงทดสอบ 1';
+  const link='https://example.com/'+encodeURIComponent(title)+'.MP3?v=1';
+  const {music}=await api('addTrack',{code,token,link});
+  assert.equal(music.tracks[0].title,title);
+  assert.equal(music.tracks[0].url,link);
+  await api('leave',{code,token});
+});
+
+test('only the display can restore previous tracks and stale skips cannot advance them',async()=>{
+  const {code,token}=await api('create',{mode:'spy',display:true});
+  const host={code,token};
+  const phone={code,token:(await api('join',{code,name:'A'})).token};
+  const ids=['abcdefghijk','12345678901'];
+  for(const id of ids)await api('addTrack',{...phone,link:'https://example.com/'+id+'.mp3'});
+  const skipped=await api('skipTrack',{...host,key:1});
+  const musicRevision=skipped.music.revision;
+  await api('previousTrack',{...phone,musicRevision},403);
+  const restored=await api('previousTrack',{...host,musicRevision});
+  assert.deepEqual(restored.music.tracks.map(t=>t.title),ids);
+  assert.equal(restored.music.canGoBack,false);
+  await api('previousTrack',{...host,musicRevision},409);
+  await api('skipTrack',{...host,key:1},409);
+  await api('skipTrack',{...host,key:restored.music.tracks[0].key});
+  await api('skipTrack',{...host,key:skipped.music.tracks[0].key},409);
+  await api('leave',host);
+});
+
+test('shared YouTube links and direct audio coexist without affecting game versions',async()=>{
+  const {code,token,version}=await api('create',{mode:'spy',display:true});
+  const host={code,token},id='abcDEF_1234';
+  for(const link of ['https://youtu.be/'+id+'?si=abc','https://www.youtube.com/watch?v='+id+'&list=123','https://music.youtube.com/watch?v='+id,'https://youtube.com/shorts/'+id]){
+    await api('addTrack',{...host,link},200,async()=>({ok:true,json:async()=>({title:'เพลงทดสอบ'})}));
+  }
+  await api('addTrack',{...host,link:'https://example.com/demo.mp3'});
+  const state=await api('state',host);
+  assert.equal(state.version,version);
+  assert.equal(state.music.tracks.length,5);
+  for(const item of state.music.tracks.slice(0,4)){
+    assert.equal(item.videoId,id);
+    assert.equal(item.title,'เพลงทดสอบ');
+  }
+  assert.equal(state.music.tracks[4].title,'demo');
   await api('leave',host);
 });

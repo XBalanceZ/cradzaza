@@ -30,7 +30,7 @@ import {createSpyEngine} from './spy-engine.mjs';
 
 const games={party,choice,spy};
 const assets=new Map();
-for(const file of ['index.html','styles.css','app.js','online.js','card-back.jpg',...Object.keys(games).map(id=>'games/'+id+'.js')]){
+for(const file of ['index.html','styles.css','app.js','music.js','online.js','card-back.jpg',...Object.keys(games).map(id=>'games/'+id+'.js')]){
   const type={js:'text/javascript',css:'text/css',html:'text/html',jpg:'image/jpeg'}[file.split('.').pop()];
   assets.set('/'+file,{type,body:readFileSync(new URL(file,import.meta.url))});
 }
@@ -58,6 +58,24 @@ function refill(r){
     }
   }
 }
+function parseTrack(link){
+  try{
+    const url=new URL(link);
+    if(url.protocol!=='https:'||url.username||url.password)return;
+    const host=url.hostname.replace(/^www\./,'');
+    if(['youtu.be','youtube.com','m.youtube.com','music.youtube.com'].includes(host)){
+      const videoId=host==='youtu.be'?url.pathname.slice(1).replace(/\/$/,''):
+        url.pathname==='/watch'?url.searchParams.get('v'):
+        url.pathname.match(/^\/(?:shorts|live|embed)\/([^/]+)\/?$/)?.[1];
+      if(!videoId||!/^[-_a-zA-Z0-9]{11}$/.test(videoId))return;
+      return {videoId,title:'YouTube · '+videoId};
+    }
+    const file=decodeURIComponent(url.pathname.split('/').pop());
+    if(!/\.(mp3|m4a|aac|ogg|wav|flac|opus)$/i.test(file))return;
+    return {url:url.href,title:file.slice(0,file.lastIndexOf('.')).trim()||file};
+  }catch{return}
+}
+
 function play(request,origin){
   let {action,code,token,name,mode,version,display}=request;
   let r=rooms.get(code), issued;
@@ -75,6 +93,7 @@ function play(request,origin){
       do code=randomBytes(4).toString('hex').toUpperCase();while(rooms.has(code));
       r=mode==='spy' ? {mode,members:[],engine:createSpyEngine({code})}
         : {mode,phase:'waiting',members:[],turn:0,version:0,deck:[],history:[]};
+      if(makeScreen)r.music={revision:0,tracks:[]};
       rooms.set(code,r);
     }else{
       requireThat(r && (r.screenToken || r.phase==='waiting'),'ไม่พบห้องหรือเกมเริ่มแล้ว');
@@ -98,13 +117,39 @@ function play(request,origin){
   const screen=!!r?.screenToken && token===r.screenToken;
   const host=r?.screenToken?screen:i===0;
   requireThat(screen||i>=0,'ห้องหมดอายุหรือไม่มีสิทธิ์เข้าห้อง',403);
+  if(['addTrack','skipTrack','previousTrack'].includes(action)){
+    requireThat(r.music,'ใช้ได้เฉพาะห้องจอกลาง',403);
+    const music=r.music;
+    if(action==='addTrack'){
+      const audio=parseTrack(request.link);
+      requireThat(audio,'วางลิงก์ YouTube หรือ HTTPS ของไฟล์เสียงโดยตรง');
+      requireThat(music.tracks.length<50,'คิวเต็มแล้ว');
+      music.tracks.push({key:music.revision+1,...audio,by:screen?'จอกลาง':r.members[i].name});
+    }else{
+      requireThat(screen,'เฉพาะจอกลาง',403);
+      const previous=r.previousTracks??=[];
+      if(action==='previousTrack'){
+        requireThat(request.musicRevision===music.revision,'เพลงเปลี่ยนแล้ว',409);
+        requireThat(previous.length && music.tracks.length<50,'ย้อนเพลงไม่ได้');
+        if(music.tracks.length)music.tracks[0].key=-(music.revision+1);
+        music.tracks.unshift({...previous.pop(),key:music.revision+1});
+      }else{
+        requireThat(music.tracks.length && music.tracks[0].key===request.key,'เพลงเปลี่ยนแล้ว',409);
+        previous.push(music.tracks.shift());
+        if(previous.length>50)previous.shift();
+      }
+      music.canGoBack=previous.length>0;
+    }
+    music.revision++;
+    return {music};
+  }
   if(action==='switchGame'){
     requireThat(screen,'เฉพาะจอกลาง',403);
     const current=r.engine?r.engine.state(-1):r;
     requireThat(version===current.version,'สถานะห้องเปลี่ยนแล้ว',409);
     requireThat(typeof mode==='string' && Object.hasOwn(games,mode) && mode!==r.mode,'เลือกเกมอื่น');
     // Keep versions increasing so commands from the previous game stay invalid.
-    const next={mode,screenToken:r.screenToken,members:[],active:Date.now()};
+    const next={mode,music:r.music,previousTracks:r.previousTracks,screenToken:r.screenToken,members:[],active:Date.now()};
     if(mode==='spy')next.engine=createSpyEngine({code,initialVersion:version+1});
     else Object.assign(next,{version:version+1,phase:'waiting',turn:0,deck:[],history:[]});
     next.members=r.members.map(({name,token})=>next.engine?
@@ -194,7 +239,22 @@ function play(request,origin){
     ...(r.screenToken?{display:true,shown:screen||i===r.turn?r.shown??null:null,revealed:r.shown!=null}:{})};
 }
 
-export async function handle(req,res){
+async function loadTitle(music,item,fetchTitle){
+  const url=new URL('https://www.youtube.com/oembed');
+  url.searchParams.set('url','https://www.youtube.com/watch?v='+item.videoId);
+  url.searchParams.set('format','json');
+  try{
+    const response=await fetchTitle(url,{signal:AbortSignal.timeout(5000),redirect:'error'});
+    if(!response.ok)return;
+    const {title}=await response.json();
+    if(typeof title==='string' && title.trim() && music.tracks.includes(item)){
+      item.title=title.trim().slice(0,250);
+      music.revision++;
+    }
+  }catch{ /* Keep the video ID when metadata is unavailable. */ }
+}
+
+export async function handle(req,res,fetchTitle=fetch){
   res.setHeader('Cache-Control','no-store');
   res.setHeader('X-Content-Type-Options','nosniff');
   if(req.method==='GET' && assets.has(req.url)){
@@ -212,7 +272,17 @@ export async function handle(req,res){
       data+=chunk;
       requireThat(data.length<=2048,'ข้อมูลยาวเกินไป',413);
     }
-    res.end(JSON.stringify(play(JSON.parse(data),req.headers.origin)));
+    const request=JSON.parse(data);
+    const result=play(request,req.headers.origin);
+    if(request.action==='addTrack'){
+      const item=result.music.tracks.at(-1);
+      if(item.videoId)void loadTitle(result.music,item,fetchTitle);
+    }
+    if(result.display){
+      const music=rooms.get(result.code).music;
+      if(music && request.musicRevision!==music.revision)result.music=music;
+    }
+    res.end(JSON.stringify(result));
   }catch(e){
     res.statusCode=e.status||400;
     res.end(JSON.stringify({error:e.status?e.message:'ข้อมูลไม่ถูกต้อง'}));

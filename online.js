@@ -352,6 +352,7 @@
     $('spyPlaces').querySelector('p').textContent=s.locations.map(l=>l.name).join(' · ');
   }
   function render(s){
+    roomMusicUI.sync(s,session);
     if(s.mode==='spy')clockEnd=performance.now()+s.deadline-s.serverNow;
     if(state?.version===s.version && state.code===s.code)return;
     const changed=state?.mode!==s.mode;
@@ -479,6 +480,7 @@
     }
     if($('roundLog').open)$('roundLog').close();
     stopEffect();
+    roomMusicUI.clear();
     session=state=null;
     $('invite').hidden=true;
     $('joinCode').value='';
@@ -502,7 +504,7 @@
     }
     busy=action;
     try{
-      const payload=session?{...session,version:state?.version}:{mode,display,name:$('nickname').value,code:$('joinCode').value.trim().toUpperCase()};
+      const payload=session?{...session,musicRevision:roomMusicUI.revision,version:state?.version}:{mode,display,name:$('nickname').value,code:$('joinCode').value.trim().toUpperCase()};
       if(state?.mode==='spy'){
         payload.roundId=state.roundId;
         if(action==='start'){

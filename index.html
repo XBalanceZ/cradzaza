@@ -138,6 +138,33 @@
                 <ol id="logCards"></ol>
             </dialog>
         </section>
+        <aside id="roomMusic" hidden>
+            <div id="musicQueue">
+                <button id="musicLabel" aria-expanded="false" aria-controls="musicPanel" class="vinyl" aria-label="คิวเพลง"></button>
+                <div id="musicPanel">
+                    <header><strong>คิวเพลง</strong><button id="foldMusic">พับ ▴</button></header>
+                    <p id="currentTrack" hidden></p>
+                    <div id="musicControls" hidden>
+                        <button id="previousTrack" aria-label="เพลงก่อนหน้า" title="เพลงก่อนหน้า" disabled>
+                            <svg viewBox="0 0 32 24" aria-hidden="true"><path d="M16 5 3 12l13 7zm13 0-13 7 13 7z"/></svg>
+                        </button>
+                        <button id="playTrack" aria-label="เล่นเพลง" title="เล่นเพลง" disabled>
+                            <svg viewBox="0 0 32 24" aria-hidden="true"><path d="M8 2v20l17-10z"/><path d="M9 3h4v18H9zm10 0h4v18h-4z"/></svg>
+                        </button>
+                        <button id="skipTrack" aria-label="เพลงถัดไป" title="เพลงถัดไป" disabled>
+                            <svg viewBox="0 0 32 24" aria-hidden="true"><path d="m3 5 13 7-13 7zm13 0 13 7-13 7z"/></svg>
+                        </button>
+                    </div>
+                    <div id="youtubePlayer"></div>
+                    <p id="musicMessage" role="status"></p>
+                    <form id="musicForm">
+                        <input id="musicLink" aria-label="ลิงก์ YouTube หรือไฟล์เสียง" placeholder="YouTube หรือไฟล์เสียง" type="url" required maxlength="1024">
+                        <button>เพิ่มเพลง</button>
+                    </form>
+                    <ol id="tracks"></ol>
+                </div>
+            </div>
+        </aside>
         <p id="notice" role="status"></p><button id="forget">กลับหน้าแรก</button>
     </main>
     <div id="cut" hidden role="button" tabindex="0" aria-label="ข้ามคัดซีน"></div>
@@ -187,6 +214,7 @@
     <script src="games/choice.js"></script>
     <script src="games/spy.js"></script>
     <script src="app.js"></script>
+    <script src="music.js"></script>
     <script src="online.js"></script>
 </body>
 

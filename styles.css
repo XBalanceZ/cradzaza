@@ -280,3 +280,42 @@ body:has(.spyTable:not(.waitingRoom)) .snow{display:none}
   .spyTable > #invite{grid-column:1;grid-row:1/5;position:sticky;top:78px;align-self:start}
   .spyTable:has(> #invite:not([hidden])) > :is(#roomTitle,#roomCode,#spyBoard,#begin,#switchGame){grid-column:2}
 }
+
+#roomMusic{overflow-wrap:anywhere;display:flex;align-items:center;gap:6px;max-width:calc(100vw - 24px - env(safe-area-inset-right,0px));position:fixed;z-index:7;top:calc(64px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px))}
+#roomMusic:has(#musicControls:not([hidden])){
+  gap:0;padding:0 4px;background:#102b26;border:1px solid #facc1577;border-radius:24px;box-shadow:0 3px 12px #0004
+}
+#musicQueue{min-width:0}
+#musicLabel{list-style:none;cursor:pointer;color:#ffe39d;border-radius:24px;min-width:56px;padding:0 10px;min-height:44px;font-weight:700}
+#musicLabel{display:flex;align-items:center;gap:8px;white-space:nowrap}
+#musicLabel span{max-width:min(30vw,160px);overflow:hidden;text-overflow:ellipsis;font-size:.85rem}
+#currentTrack{margin-top:6px;font-weight:600;line-height:1.45}
+#musicLabel::-webkit-details-marker{display:none}
+#musicQueue.expanded #musicLabel:not(.vinyl){color:white}
+#musicPanel{position:absolute;right:0;top:calc(100% + 6px);width:min(340px,92vw);max-height:calc(100dvh - 130px - env(safe-area-inset-top,0px));overflow:auto;padding:16px;background:#102622;border:1px solid #ffe39d55;border-radius:18px;box-shadow:0 12px 36px #0007}
+#musicPanel strong{color:#ffe39d}
+#musicPanel button{font-size:.92rem;padding:10px 13px}
+#musicForm{display:flex;justify-content:center;gap:8px;margin:8px 0}
+#online #musicLink{min-width:0;flex:1;padding:10px}
+#tracks{max-height:24dvh;overflow:auto;text-align:left;line-height:2}
+#tracks span{color:#ffe39d}
+#musicControls{display:flex;justify-content:center;align-items:center;gap:10px;margin:8px 0}
+#musicPanel #musicControls button{display:grid;place-items:center;width:44px;height:44px;padding:0;background:none;border:none;color:white}
+#musicControls svg{width:27px;fill:currentColor;stroke:currentColor;stroke-width:2.5;stroke-linejoin:round;filter:drop-shadow(0 1px 3px #0005)}
+#musicControls button:enabled:active{transform:scale(.9)}
+#playTrack:not(.playing) path:last-child,#playTrack.playing path:first-child{display:none}
+#musicMessage{color:#ffd295}
+#musicQueue #musicLabel.vinyl{
+  width:44px;height:44px;min-width:0;padding:0;border-radius:50%;border:1px solid #efce88;
+  background:
+    radial-gradient(circle,#111 2px,#ffc45e 2.5px 7px,#17171d 7.5px 9px,transparent 9.5px),
+    conic-gradient(from 15deg,transparent 6%,#ffffff45 14%,transparent 22% 56%,#ffffff45 64%,transparent 72%),
+    repeating-radial-gradient(circle,#121216 0 2px,#343439 2px 3px);
+}
+#musicQueue.expanded #musicLabel.vinyl{box-shadow:0 0 0 2px #ffe39d}
+#musicPanel header{display:flex;align-items:center;justify-content:space-between}
+#musicQueue:not(.expanded):not(.withVideo) #musicPanel,
+#musicQueue:not(.expanded) #musicPanel>:not(#youtubePlayer){display:none}
+#musicQueue.withVideo:not(.expanded) #musicPanel{width:min(248px,92vw);padding:0;overflow:hidden;border-radius:12px;max-height:none}
+#musicLabel{font-size:1rem}
+#youtubePlayer iframe{display:block;width:100%;height:200px;border:0}
