@@ -28,10 +28,17 @@ import choice from './games/choice.js';
 import spy from './games/spy.js';
 import {createSpyEngine} from './spy-engine.mjs';
 
-const games={party,choice,spy};
+import undercover from './games/undercover.js';
+import {createUndercoverEngine} from './undercover-engine.mjs';
+
+import {createMouseEngine} from './mouse-engine.mjs';
+import mouse from './games/mouse.js';
+const games={party,choice,spy,undercover,mouse};
+const roomModes=new Set(Object.keys(games));
+const engines={mouse:createMouseEngine,spy:createSpyEngine,undercover:createUndercoverEngine};
 const assets=new Map();
-for(const file of ['index.html','styles.css','app.js','music.js','online.js','card-back.jpg',...Object.keys(games).map(id=>'games/'+id+'.js')]){
-  const type={js:'text/javascript',css:'text/css',html:'text/html',jpg:'image/jpeg'}[file.split('.').pop()];
+for(const file of ['index.html','styles.css','app.js','ambience.js','music.js','online.js','card-back.jpg',...['hour-1','hour-2','hour-3','hour-4','hour-5','hour-6','morning'].map(cue=>'audio/mouse/'+cue+'.m4a'),...['card-back','civilian','undercover','mr-white'].map(id=>'output/imagegen/undercover/'+id+'.png'),...Object.keys(games).map(id=>'games/'+id+'.js')]){
+  const type={js:'text/javascript',css:'text/css',html:'text/html',jpg:'image/jpeg',png:'image/png',m4a:'audio/mp4'}[file.split('.').pop()];
   assets.set('/'+file,{type,body:readFileSync(new URL(file,import.meta.url))});
 }
 assets.set('/',assets.get('/index.html'));
@@ -88,10 +95,10 @@ function play(request,origin){
     name=name.trim();
     if(action==='create'){
       requireThat(rooms.size<1000,'ห้องเต็มแล้ว');
-      requireThat(typeof mode==='string' && Object.hasOwn(games,mode),'เลือกเกมก่อน');
-      requireThat(mode!=='spy'||makeScreen,'เกมนี้ต้องสร้างจากจอกลาง');
+      requireThat(typeof mode==='string' && roomModes.has(mode),'เลือกเกมก่อน');
+      requireThat(!engines[mode]||makeScreen,'เกมนี้ต้องสร้างจากจอกลาง');
       do code=randomBytes(4).toString('hex').toUpperCase();while(rooms.has(code));
-      r=mode==='spy' ? {mode,members:[],engine:createSpyEngine({code})}
+      r=engines[mode] ? {mode,members:[],engine:engines[mode]({code})}
         : {mode,phase:'waiting',members:[],turn:0,version:0,deck:[],history:[]};
       if(makeScreen)r.music={revision:0,tracks:[]};
       rooms.set(code,r);
@@ -143,14 +150,24 @@ function play(request,origin){
     music.revision++;
     return {music};
   }
+  if(action==='removePlayer'){
+    requireThat(screen,'เฉพาะจอกลาง',403);
+    const current=r.engine?r.engine.state(-1):r;
+    requireThat(version===current.version,'สถานะห้องเปลี่ยนแล้ว เลือกผู้เล่นอีกครั้ง',409);
+    const target=r.members.find(member=>member.name===request.targetName);
+    requireThat(target,'ไม่พบผู้เล่น');
+    // Apply the same turn and round rules as a voluntary departure.
+    play({action:'leave',code,token:target.token},origin);
+    return play({action:'state',code,token},origin);
+  }
   if(action==='switchGame'){
     requireThat(screen,'เฉพาะจอกลาง',403);
     const current=r.engine?r.engine.state(-1):r;
     requireThat(version===current.version,'สถานะห้องเปลี่ยนแล้ว',409);
-    requireThat(typeof mode==='string' && Object.hasOwn(games,mode) && mode!==r.mode,'เลือกเกมอื่น');
+    requireThat(typeof mode==='string' && roomModes.has(mode) && mode!==r.mode,'เลือกเกมอื่น');
     // Keep versions increasing so commands from the previous game stay invalid.
     const next={mode,music:r.music,previousTracks:r.previousTracks,screenToken:r.screenToken,members:[],active:Date.now()};
-    if(mode==='spy')next.engine=createSpyEngine({code,initialVersion:version+1});
+    if(engines[mode])next.engine=engines[mode]({code,initialVersion:version+1});
     else Object.assign(next,{version:version+1,phase:'waiting',turn:0,deck:[],history:[]});
     next.members=r.members.map(({name,token})=>next.engine?
       {name,token,id:next.engine.join(name)}:{name,token,hand:[]});
@@ -177,7 +194,7 @@ function play(request,origin){
     }
     if(action==='reset'){
       requireThat(screen,'เฉพาะจอกลาง',403);
-      r.engine.command(actor,{...request,action:'spyCancel'});
+      r.engine.command(actor,{...request,action:r.mode==='spy'?'spyCancel':'reset'});
     }else if(!['create','join','state'].includes(action))r.engine.command(actor,request);
     return {...r.engine.state(actor),token:issued};
   }

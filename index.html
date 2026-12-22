@@ -19,6 +19,7 @@
         <section class="lobby">
             <small>✦　CRADZAZA　 /　 PARTY CLUB　✦</small>
             <h1>คืนนี้เล่นอะไรดี?</h1>
+            <button id="joinByCode">เข้าห้องด้วยรหัส</button>
             <div class="games" role="group" aria-label="เลือกเกม">
                 <button data-game="party" aria-pressed="true">
                     <span class="art"><span class="fan"><span class="back"></span><span class="back"></span><span
@@ -30,33 +31,47 @@
                 <button data-game="spy" aria-pressed="false">
                     <span class="art spyArt"></span>
                     <strong>เกมตายสปายฟอล</strong>จับสายลับ · จอกลาง + มือถือ 3 คนขึ้นไป</button>
+                <button data-game="undercover" aria-pressed="false">
+                    <span class="art ucArt" aria-hidden="true">♠</span>
+                    <strong>Undercover</strong>ตามหาคำต่าง · จอกลาง + มือถือ 3 คนขึ้นไป</button>
+                <button data-game="mouse" aria-pressed="false">
+                    <span class="art mouseArt" aria-hidden="true">🧀</span>
+                    <strong>หนูจดหมาย</strong>หลับตาแล้วฟังเวลา · จอกลาง + มือถือ</button>
             </div>
             <button class="main" id="start">เล่นบนเครื่องเดียว　→</button>
             <button id="screenHost">จอกลาง iPad · สร้างห้องพร้อม QR</button>
         </section>
     </main>
     <main id="online" class="screen" hidden>
-        <section id="entry">
+        <form id="entry" novalidate>
             <h1>เข้าห้อง</h1>
-            <p>ใส่ชื่อของคุณเพื่อเข้าร่วมเกม</p>
-            <input id="nickname" placeholder="ชื่อของคุณ" maxlength="20" aria-label="ชื่อของคุณ">
-            <input id="joinCode" aria-label="รหัสห้อง" placeholder="รหัสห้อง 8 ตัว" maxlength="8" autocomplete="off">
-            <button id="join">เข้าห้อง</button><button id="backHome">‹ เลือกเกม</button>
-        </section>
+            <p>กรอกรหัส 8 ตัวจากจอกลางและชื่อของคุณ</p>
+            <input id="joinCode" aria-label="รหัสห้อง" placeholder="รหัสห้อง 8 ตัว" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="next" required>
+            <input id="nickname" placeholder="ชื่อของคุณ" maxlength="20" aria-label="ชื่อของคุณ" enterkeyhint="go" required>
+            <button class="main" id="join" type="submit">เข้าห้อง</button>
+            <button id="backHome" type="button">‹ เลือกเกม</button>
+        </form>
         <section id="table" hidden>
             <nav id="roomTools" aria-label="เครื่องมือห้อง">
                 <button id="spyMenuOpen" hidden aria-label="เมนูและคะแนน" aria-haspopup="dialog">☰</button>
                 <button id="depart">ออกจากห้อง</button>
                 <button id="roomRules" hidden>ⓘ ดูกติกาเกม</button>
                 <button id="logOpen" hidden>ประวัติไพ่</button>
+                <button id="resetRoom" hidden>รีเซ็ตเกม</button>
             </nav>
-            <p id="playerCount" hidden></p>
+            <button id="privateAmbience" class="mute" hidden></button>
+            <button id="playerCount" aria-haspopup="dialog" hidden></button>
+            <dialog id="managePlayers" aria-labelledby="manageTitle">
+                <form method="dialog"><strong id="manageTitle">ผู้เล่นในห้อง</strong><button>ปิด</button></form>
+                <div id="playerRows"></div>
+            </dialog>
             <h1 id="roomTitle"></h1><span id="codeLabel">รหัสห้อง</span><b id="roomCode"></b>
             <section id="invite" hidden>
                 <strong>สแกนเพื่อเข้าห้อง</strong>
+                <b id="qrCodeLabel" aria-label="รหัสห้อง"></b>
                 <canvas id="qr" role="img" aria-label="QR Code สำหรับเข้าห้อง" hidden></canvas>
+                <button type="button" id="copyInvite" hidden>คัดลอกลิงก์ห้อง</button>
                 <small id="inviteHint"></small>
-                <button id="copyInvite" hidden>คัดลอกลิงก์ห้อง</button>
             </section>
             <p id="members"></p><strong id="roomStatus" aria-live="polite"></strong>
             <div id="stageLive" hidden>
@@ -68,6 +83,35 @@
                 </button>
                 <button class="main" id="pass" hidden>ส่งคิวถัดไป →</button>
             </div>
+            <section id="mouseBoard" hidden>
+                <span class="mouseCheese" aria-hidden="true">🧀</span>
+                <h2 id="mouseCue" aria-live="polite"></h2>
+                <span id="mouseTime" role="timer"></span>
+                <button id="mouseReplay" hidden>ฟังประกาศอีกครั้ง</button>
+                <audio id="mouseVoice"></audio>
+            </section>
+            <section id="ucBoard" hidden>
+                <h2 id="ucCue" aria-live="polite"></h2>
+                <strong id="ucTime" role="timer"></strong>
+                <div id="ucInfo"></div>
+                <table id="ucResults" hidden aria-label="ตารางคะแนน">
+                    <thead><tr><th>ผู้เล่น</th><th>บทบาท</th><th>รอบนี้</th><th>รวม</th></tr></thead>
+                    <tbody id="ucPoints"></tbody>
+                </table>
+                <button id="ucPeek" hidden></button>
+                <label id="ucDuration" hidden>เวลาใบ้ต่อคน
+                    <input id="ucSeconds" type="number" inputmode="numeric" min="1" max="300" required value="15"> วินาที
+                </label>
+                <label id="ucOption"><input type="checkbox" id="ucWhite"> Mr. White · 5 คนขึ้นไป</label>
+                <div id="ucActions"></div>
+                <small id="ucRetry" role="status"></small>
+                <div id="ucLast"></div>
+                <div id="ucAnnouncement" role="status" hidden></div>
+                <details id="ucList">
+                    <summary id="ucSummary"></summary>
+                    <ul id="ucRoster"></ul>
+                </details>
+            </section>
             <div id="spyBoard" hidden>
                 <div id="spyFocus">
                     <img id="spyArt" alt="" src="output/imagegen/spyfall/cropped/card-back.png">
@@ -101,11 +145,10 @@
                 <h3 id="spyCount"></h3>
                 <p id="spyMembers" hidden aria-live="polite"></p>
             </div>
-            <button id="resetRoom" hidden>รีเซ็ตเกม</button>
             <button id="begin" hidden class="main">เริ่มเกม</button>
             <details id="switchGame" hidden>
                 <summary>สลับเกม</summary>
-                <div id="gameOptions"></div>
+                <div id="gameOptions" class="gameCovers"></div>
             </details>
             <div id="mine" hidden>
                 <div id="cover">
@@ -128,7 +171,7 @@
                 <div id="spyInviteSlot"></div>
                 <div id="spyMenuTools">
                     <button id="spyRulesMenu">กติกา</button><button id="spyHistoryMenu">ประวัติ</button>
-                    <button id="spyCancel">ยกเลิกรอบ</button><button id="spyExitMenu">ออกจากห้อง</button>
+                    <button id="spyCancel" hidden>รีเซ็ตเกม</button><button id="spyExitMenu">ออกจากห้อง</button>
                 </div>
             </dialog>
             <dialog id="roundLog" aria-labelledby="logTitle">
@@ -143,6 +186,7 @@
                 <button id="musicLabel" aria-expanded="false" aria-controls="musicPanel" class="vinyl" aria-label="คิวเพลง"></button>
                 <div id="musicPanel">
                     <header><strong>คิวเพลง</strong><button id="foldMusic">พับ ▴</button></header>
+                    <button class="mute" id="roomAmbience" hidden></button>
                     <p id="currentTrack" hidden></p>
                     <div id="musicControls" hidden>
                         <button id="previousTrack" aria-label="เพลงก่อนหน้า" title="เพลงก่อนหน้า" disabled>
@@ -204,6 +248,10 @@
         <form method="dialog">
             <h2 id="toolTitle">เมนูเกม</h2><button>ปิด</button>
         </form>
+        <details id="ucScores" hidden>
+            <summary>ตารางคะแนน</summary>
+            <ul id="ucRanking"></ul>
+        </details>
         <div id="toolItems"></div>
     </dialog>
     <dialog id="dlg">
@@ -213,6 +261,9 @@
     <script src="games/party.js"></script>
     <script src="games/choice.js"></script>
     <script src="games/spy.js"></script>
+    <script src="games/mouse.js"></script>
+    <script src="games/undercover.js"></script>
+    <script src="ambience.js"></script>
     <script src="app.js"></script>
     <script src="music.js"></script>
     <script src="online.js"></script>

@@ -8,9 +8,9 @@ for(let i=0;i<24;i++){const s=document.createElement('span');s.className='snow';
 let mode='party', pack=games.party.cards;
 document.querySelectorAll('[data-game]').forEach(btn=>btn.onclick=()=>{
   mode=btn.dataset.game;
-  $('start').hidden=mode==='spy';
-  $('screenHost').classList.toggle('main',mode==='spy');
-  if(mode!=='spy')pack=games[mode].cards;
+  $('start').hidden=!games[mode].cards;
+  $('screenHost').classList.toggle('main',!games[mode].cards);
+  if(games[mode].cards)pack=games[mode].cards;
   $('title').textContent=btn.querySelector('strong').textContent;
   document.querySelectorAll('[data-game]').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));
 });
@@ -74,22 +74,28 @@ isFlipping=true;const wait=$('flip').classList.contains('up')?660:0;$('flip').cl
 later(()=>{const c=deck.pop();drawn.push(c);$('wrap').className='wrap'+(c.y?'':' purple');$('kind').textContent=games[mode].kind(c);$('name').textContent=c.n;$('text').textContent=c.t;$('rule').textContent=games[mode].hint(c);$('flip').classList.add('up');ui();
 later(()=>{$('wrap').classList.add('fx');for(let i=0;i<16;i++){const s=document.createElement('span'),a=i/16*6.283;s.className='spark';s.textContent=i%2?'✦':'✨';s.style.cssText=`left:48%;top:48%;--x:${Math.cos(a)*60}cqw;--y:${Math.sin(a)*75}cqw`;$('wrap').append(s);later(()=>s.remove(),1200)}},350);
 later(()=>{isFlipping=false;ui()},1100)},wait)}
-// เสียง: กล่องดนตรี (Jingle Bells) หรือไฟล์ของคุณ
-let ac,gain,loop,at=0,step=0,on=false,mp3=null,off;
-const SONG='E E E2 E E E2 E G C D E4 F F F F F E E E E D D E D2 G2 E E E2 E E E2 E G C D E4 F F F F F E E E G G F D C4'.split(' ');
-const HZ={C:523.25,D:587.33,E:659.25,F:698.46,G:783.99};
-function tick(){while(at<ac.currentTime+.6){const n=SONG[step++%SONG.length];[[1,.5],[3,.08]].forEach(([m,v])=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=HZ[n[0]]*m;g.gain.setValueAtTime(v,at);g.gain.exponentialRampToValueAtTime(.001,at+1.1);o.connect(g).connect(gain);o.start(at);o.stop(at+1.2)});at+=.28*(+n[1]||1)}}
-function synth(){const A=window.AudioContext||window.webkitAudioContext;if(!A)return;if(!ac){ac=new A;gain=ac.createGain();gain.connect(ac.destination);gain.gain.value=0}ac.resume();clearInterval(loop);at=Math.max(at,ac.currentTime+.05);tick();loop=setInterval(tick,150);gain.gain.setTargetAtTime(.25,ac.currentTime,.05)}
-function music(v){on=v;clearTimeout(off);if(v){if(CUSTOM_BGM_URL&&mp3!==false){mp3=mp3||Object.assign(new Audio(CUSTOM_BGM_URL),{loop:true,volume:.4});mp3.play().catch(()=>{mp3=false;if(on)synth()})}else synth()}else{if(mp3)mp3.pause();if(ac){clearInterval(loop);gain.gain.setTargetAtTime(0,ac.currentTime,.03);off=setTimeout(()=>ac.suspend(),200)}}
-document.querySelectorAll('.mute').forEach(b=>b.textContent=v?'🔊 ปิดเพลง':'🔇 เปิดเพลง')}
-addEventListener('pagehide',()=>{if(on)music(false)});
 function modal(h){$('dbody').innerHTML=h;$('dlg').showModal()}
 $('mobileTools').onclick=()=>{
   const menu=$('toolMenu');
-  const tools=!$('online').hidden ? ['#roomRules','#logOpen','#depart'] :
+  const tools=!$('online').hidden ? ['#roomRules','#logOpen','#resetRoom','#depart'] :
     $('game').hidden ? ['#hist2','#end .mute','#end .leave'] :
     ['#rules','#hist','#game .mute','#reset','#game .leave'];
   $('toolItems').replaceChildren();
+  if(!$('online').hidden&&!$('privateAmbience').hidden)tools.unshift('#privateAmbience');
+  if(!$('online').hidden && $('table').matches('.ucTable.bigScreen.started')){
+    tools.unshift('#playerCount');
+    const change=document.createElement('details'),summary=document.createElement('summary');
+    summary.textContent='สลับเกม';
+    const covers=document.createElement('div');
+    covers.className='gameCovers';
+    change.append(summary,covers);
+    for(const target of $('gameOptions').children){
+      const button=target.cloneNode(true);
+      button.onclick=()=>{menu.close();target.click()};
+      covers.append(button);
+    }
+    $('toolItems').append(change);
+  }
   for(const selector of tools){
     const original=document.querySelector(selector);
     if(original.hidden)continue;
@@ -110,11 +116,11 @@ let cutTimer;
 function enter(){if($('cut').hidden)return;clearTimeout(cutTimer);$('cut').hidden=true;$('cut').innerHTML='';reset()}
 $('start').onclick=()=>{
   window.scrollTo(0,0);
-  music(true);const c=$('cut');c.innerHTML=`<div class="curtain l"></div><div class="curtain r"></div><div><div class="hero"><div class="back">🎄</div></div><p class="cap"><span style="animation-delay:.9s">คืนคริสต์มาสมาถึงแล้ว</span><span style="animation-delay:2.1s">${games[mode].intro}</span><span style="animation-delay:3.3s">เปิดไพ่!</span></p></div><small>แตะเพื่อข้าม</small>`;const i=new Image();i.alt='';i.src=CARD_BACK_IMAGE;c.querySelector('.back').append(i);$('home').hidden=true;c.hidden=false;c.focus();cutTimer=setTimeout(enter,4500)};
+  ambience.setMode('local:'+mode);const c=$('cut');c.innerHTML=`<div class="curtain l"></div><div class="curtain r"></div><div><div class="hero"><div class="back">🎄</div></div><p class="cap"><span style="animation-delay:.9s">คืนคริสต์มาสมาถึงแล้ว</span><span style="animation-delay:2.1s">${games[mode].intro}</span><span style="animation-delay:3.3s">เปิดไพ่!</span></p></div><small>แตะเพื่อข้าม</small>`;const i=new Image();i.alt='';i.src=CARD_BACK_IMAGE;c.querySelector('.back').append(i);$('home').hidden=true;c.hidden=false;c.focus();cutTimer=setTimeout(enter,4500)};
 $('cut').onclick=enter;$('cut').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();enter()}};$('again').onclick=reset;$('draw').onclick=$('wrap').onclick=draw;$('hist').onclick=$('hist2').onclick=history_;
 function leaveGame(){
   timers.forEach(clearTimeout);
-  music(false);
+  ambience.setMode(null);
   show('home');
   window.scrollTo(0,0);
 }
@@ -125,6 +131,6 @@ document.querySelectorAll('.leave').forEach(btn=>btn.onclick=()=>{
 });
 $('rules').onclick=()=>modal(games[mode].rules);
 $('reset').onclick=()=>{modal('<h2>สับไพ่เริ่มใหม่?</h2><p>ประวัติรอบนี้จะหายไป</p><button id="yes" class="main">สับใหม่</button>');$('yes').onclick=()=>{$('dlg').close();reset()}};
-document.querySelectorAll('.mute').forEach(b=>b.onclick=()=>music(!on));
+
 $('wrap').onpointermove=e=>{const r=$('wrap').getBoundingClientRect();$('tilt').style.transform=`translateY(-6px) rotateY(${((e.clientX-r.left)/r.width-.5)*10}deg) rotateX(${(.5-(e.clientY-r.top)/r.height)*10}deg)`};
 $('wrap').onpointerleave=$('wrap').onpointerup=$('wrap').onpointercancel=()=>$('tilt').style.transform='';

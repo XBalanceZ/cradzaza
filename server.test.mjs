@@ -6,6 +6,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import spy from './games/spy.js';
 import {createSpyEngine} from './spy-engine.mjs';
+import {createUndercoverEngine} from './undercover-engine.mjs';
 
 function spyRoom(count=3,pick=()=>0){
   let time=1000;
@@ -552,9 +553,11 @@ test('landing page loads the game scripts and assets',async()=>{
   const html=await get('/');
   assert.doesNotMatch(html,/id="videoSlot"|<iframe/);
   assert.doesNotMatch(await get('/music.js'),/window.open/);
+  assert.match(await get('/ambience.js'),/createOscillator/);
+  assert.match(await get('/index.html'),/ambience\.js[^]*app\.js[^]*music\.js/);
   assert.match(html,/id="musicQueue"[^]*id="foldMusic"[^]*id="musicControls"/);
   assert.doesNotMatch(html,/openOnline|เล่นออนไลน์/);
-  for(const id of ['start','screenHost','join','joinCode'])assert.ok(html.includes('id="'+id+'"'));
+  for(const id of ['start','screenHost','joinByCode','join','joinCode'])assert.ok(html.includes('id="'+id+'"'));
   assert.doesNotMatch(await get('/online.js'),/openOnline/);
   const scripts=[...html.matchAll(/<script src="([^"]+)"/g)].map(m=>m[1]);
   const {runInNewContext}=await import('node:vm');
@@ -821,4 +824,610 @@ test('shared YouTube links and direct audio coexist without affecting game versi
   }
   assert.equal(state.music.tracks[4].title,'demo');
   await api('leave',host);
+});
+
+test('display removes players safely in card and spy rooms',async()=>{
+  for(const mode of ['party','choice','spy']){
+    const {code,token}=await api('create',{mode,display:true});
+    const host={code,token},members=[];
+    for(const name of ['A','B','C']){
+      const join=await api('join',{code,name});
+      members.push({code,token:join.token});
+    }
+    const {version,roundId}=await api('state',host);
+    let s=await api('start',{...host,version,roundId});
+    await api('removePlayer',{...members[1],version:s.version,targetName:'A'},403);
+    await api('removePlayer',{...host,version,targetName:'A'},409);
+    if(mode==='spy'){
+      const late=await api('join',{code,name:'D'});
+      s=await api('removePlayer',{...host,version:late.version,targetName:'D'});
+      assert.equal(s.phase,'playing');
+    }else s=await api('draw',{...members[0],version:s.version});
+    const result=await api('removePlayer',{...host,version:s.version,targetName:'A'});
+    assert.equal(result.you,-1);
+    assert.equal(result.phase,mode==='spy'?'waiting':'playing');
+    assert.deepEqual(result.names??result.players.map(p=>p.name),['B','C']);
+    await api('state',members[0],403);
+    if(mode!=='spy')await api('draw',{...members[1],version:result.version});
+    await api('join',{code,name:'A'});
+    await api('removePlayer',{...host,version:s.version,targetName:'A'},409);
+    await api('leave',host);
+  }
+});
+
+test('Undercover has 50 distinct reversible Thai pairs across five categories',async()=>{
+  const {wordPairs}=await import('./undercover-words.mjs');
+  assert.equal(Object.keys(wordPairs).length,5);
+  const pairs=new Set(),words=new Set();
+  for(const group of Object.values(wordPairs)){
+    assert.equal(group.length,10);
+    for(const pair of group){
+      assert.equal(pair.length,2);
+      const normalized=pair.map(word=>{
+        assert.match(word,/\p{Script=Thai}/u);
+        assert.equal(word,word.trim());
+        return word.normalize('NFC');
+      });
+      normalized.forEach(word=>words.add(word));
+      pairs.add(normalized.sort().join('|'));
+    }
+  }
+  assert.equal(pairs.size,50);
+  assert.equal(words.size,100);
+  const res={statusCode:200,setHeader(){},end(){}};
+  await handle({method:'GET',url:'/undercover-words.mjs'},res);
+  assert.equal(res.statusCode,404);
+});
+
+test('Undercover public rules register without exposing word pairs',async()=>{
+  const {default:game}=await import('./games/undercover.js');
+  const window={games:{spy:true}};
+  runInNewContext(readFileSync(new URL('./games/undercover.js',import.meta.url),'utf8'),{window});
+  assert.equal(window.games.spy,true);
+  assert.deepEqual(JSON.parse(JSON.stringify(window.games.undercover)),game);
+  assert.equal(game.minPlayers,3);
+  assert.equal(game.minPlayersWithWhite,5);
+  assert.equal(game.voteSeconds,30);
+  assert.match(game.rules.join(' '),/Mr\. White/);
+  assert.doesNotMatch(JSON.stringify(game),/ทะเล|สระว่ายน้ำ|wordPairs/);
+});
+
+function undercoverRoom(size,pick=()=>0,now=()=>1000){
+  const engine=createUndercoverEngine({code:'ABCDEF12',initialVersion:10,pick,now});
+  const ids=Array.from({length:size},(_,i)=>engine.join('คน'+i));
+  function request(action,fields={}){
+    const {version,roundId}=engine.state(-1);
+    return {action,version,roundId,...fields};
+  }
+  return {...engine,ids,request,send:(actor,action,fields)=>engine.command(actor,request(action,fields))};
+}
+
+test('Undercover validates roster, display authority and settings before dealing',()=>{
+  const g=undercoverRoom(2);
+  assert.throws(()=>g.send(-1,'start'),{status:400});
+  g.join('สาม');g.join('สี่');
+  const before=g.state(-1);
+  assert.throws(()=>g.send(-1,'start',{withWhite:true}),{status:400});
+  assert.throws(()=>g.send(-1,'start',{withWhite:'false'}),{status:400});
+  assert.throws(()=>g.send('p1','start',{you:-1}),{status:403});
+  assert.deepEqual(g.state(-1),before);
+  g.send(-1,'start');
+  assert.throws(()=>g.send(-1,'start'),{status:400});
+  assert.throws(()=>g.send('p1','startClues'),{status:403});
+  assert.throws(()=>g.send(-1,'clueDone'),{status:403});
+  assert.equal(g.state(-1).stage,'preview');
+});
+
+for(const [size,withWhite] of [[3,false],[5,false],[5,true],[12,true]]){
+  test('Undercover private deal and complete clue order, size '+size+', white '+withWhite,()=>{
+    const g=undercoverRoom(size);
+    g.send(-1,'start',{withWhite});
+    const screen=g.state(-1);
+    assert.equal(screen.version,11+size);
+    assert.equal(screen.speakerId,null);
+    assert.equal('private' in screen,false);
+    assert.deepEqual(new Set(screen.order),new Set(g.ids));
+    const counts=new Map();
+    for(const id of g.ids){
+      const {private:mine,...shared}=g.state(id);
+      assert.deepEqual(shared,{...screen,you:id});
+      assert.deepEqual(Object.keys(mine),['word','canVote']);
+      counts.set(mine.word,(counts.get(mine.word)||0)+1);
+      if(mine.word)assert.ok(!JSON.stringify(screen).includes(mine.word));
+    }
+    assert.equal(counts.get(null)??0,Number(withWhite));
+    counts.delete(null);
+    assert.deepEqual([...counts.values()].sort((a,b)=>a-b),[1,size-1-Number(withWhite)]);
+    const order=[...screen.order];
+    screen.order.length=0;
+    g.send(-1,'startClues');
+    for(const [index,id] of order.entries()){
+      const current=g.state(-1);
+      assert.equal(current.speakerId,id);
+      assert.equal(current.cluesDone,index);
+      const req=g.request('clueDone');
+      assert.throws(()=>g.command(order[(index+1)%size],req),{status:403});
+      g.command(index%2===0?id:-1,req);
+      assert.throws(()=>g.command(-1,req),{status:409});
+    }
+    assert.equal(g.state(-1).stage,'discussion');
+    assert.equal(g.state(-1).speakerId,null);
+    assert.throws(()=>g.send(-1,'clueDone'),{status:403});
+  });
+}
+
+test('Undercover joins, departures, cancellation and new games protect the roster',()=>{
+  const g=undercoverRoom(5);
+  g.send(-1,'start',{withWhite:true});
+  const original=g.state('p1');
+  const late=g.join('ใหม่');
+  assert.deepEqual(g.state(late).waitingIds,[late]);
+  assert.ok(!('private' in g.state(late)));
+  g.send(-1,'startClues');
+  assert.throws(()=>g.send(late,'clueDone'),{status:403});
+  g.leave(late);
+  assert.throws(()=>g.state(late),{status:403});
+  assert.deepEqual(g.state('p1').private,original.private);
+  g.leave('p2');
+  assert.equal(g.state(-1).phase,'waiting');
+  assert.ok(!('private' in g.state('p1')));
+  g.send(-1,'start');
+  assert.notEqual(g.state('p1').private.word,original.private.word);
+  assert.throws(()=>g.send(-1,'startClues',{roundId:original.roundId}),{status:409});
+  assert.throws(()=>g.send('p1','cancel'),{status:403});
+  g.send(-1,'cancel');
+  assert.equal(g.state(-1).phase,'waiting');
+});
+
+test('Undercover reversing the pair does not change roles or speaking order',()=>{
+  const run=side=>{
+    const picks=[0,0,side];
+    const g=undercoverRoom(3,()=>picks.shift()??0);
+    g.send(-1,'start');
+    return {order:g.state(-1).order,words:g.ids.map(id=>g.state(id).private.word)};
+  };
+  const a=run(0),b=run(1);
+  assert.deepEqual(a.order,b.order);
+  assert.equal(a.words[0],b.words[1]);
+  assert.equal(a.words[1],b.words[0]);
+  assert.equal(a.words[1],a.words[2]);
+  assert.equal(b.words[1],b.words[2]);
+});
+
+test('Undercover clue deadlines advance once, reset on early pass and stop at discussion',()=>{
+  let time=1000;
+  const g=undercoverRoom(4,()=>0,()=>time);
+  g.send(-1,'start');
+  assert.equal(g.state(-1).deadline,null);
+  g.send(-1,'startClues');
+  const {order,deadline}=g.state(-1);
+  assert.equal(deadline,16000);
+  const stale=g.request('clueDone');
+  time=deadline-1;
+  assert.equal(g.state(order[0]).speakerId,order[0]);
+  time++;
+  assert.throws(()=>g.command(-1,stale),{status:409});
+  assert.equal(g.state(-1).speakerId,order[1]);
+  time+=2000;
+  g.send(order[1],'clueDone');
+  assert.equal(g.state(-1).deadline,time+15000);
+  time+=30001;
+  const end=g.state(-1);
+  assert.equal(end.stage,'discussion');
+  assert.equal(end.deadline,null);
+  assert.equal(end.cluesDone,4);
+});
+
+test('Undercover custom clue time applies to every turn and expires on the server',()=>{
+  let time=1000;
+  const g=undercoverRoom(3,()=>0,()=>time);
+  for(const clueSeconds of [0,301,1.5,'15',null]){
+    assert.throws(()=>g.send(-1,'start',{clueSeconds}),{status:400});
+  }
+  g.send(-1,'start',{clueSeconds:7});
+  g.send(-1,'startClues');
+  const {order}=g.state(-1);
+  time+=7000;
+  assert.equal(g.state(-1).speakerId,order[1]);
+  assert.equal(g.state(order[1]).deadline,time+7000);
+  g.send(-1,'clueDone');
+  assert.equal(g.state(-1).deadline,time+7000);
+});
+
+function votingRoom(size=5,withWhite=false){
+  let time=1000;
+  const g=undercoverRoom(size,()=>0,()=>time);
+  function open(){
+    if(g.state(-1).stage==='preview')g.send(-1,'startClues');
+    while(g.state(-1).stage==='clue')g.send(-1,'clueDone');
+    g.send(-1,'startVote');
+  }
+  function vote(id,targetId){
+    g.send(id,'vote',{voteId:g.state(-1).voteId,targetId});
+  }
+  function elect(target){
+    for(const id of g.state(-1).activeIds)vote(id,id===target?null:target);
+  }
+  g.send(-1,'start',{withWhite});
+  open();
+  return {...g,open,vote,elect,advance:ms=>{time+=ms}};
+}
+
+test('Undercover secret ballots reject outsiders, self, duplicate and stale votes',()=>{
+  const g=votingRoom();
+  const late=g.join('late');
+  for(const id of [-1,late])assert.throws(()=>g.vote(id,'p1'),{status:403});
+  for(const id of [late,'p1',undefined])assert.throws(()=>g.vote('p1',id),{status:400});
+  const stale=g.request('vote',{voteId:1,targetId:'p1'});
+  g.vote('p1','p2');
+  assert.throws(()=>g.command('p3',stale),{status:409});
+  assert.throws(()=>g.vote('p1',null),{status:403});
+  assert.equal(g.state('p1').private.canVote,false);
+  assert.equal(g.state('p2').private.canVote,true);
+  const s=g.state(-1);
+  assert.equal(s.castCount,1);
+  assert.equal(s.eligibleCount,5);
+  assert.doesNotMatch(JSON.stringify(s),/ballots|targetId|majorityWord|otherWord/);
+  g.advance(30000);
+  const next=g.state(-1);
+  assert.deepEqual(next.eliminatedIds,['p2']);
+  assert.deepEqual(next.waitingIds,[late]);
+  assert.equal(next.speakerId,'p3');
+  assert.equal(next.lastVote.role,'civilian');
+  assert.ok(!g.state('p2').private);
+  g.open();
+  assert.throws(()=>g.vote('p2','p1'),{status:403});
+  g.elect('p1');
+  assert.deepEqual(g.state(-1).result.points,{p1:0,p2:1,p3:1,p4:1,p5:1});
+});
+
+test('Undercover ties restrict runoff candidates and rotate after repeated ties',()=>{
+  const g=votingRoom(3);
+  function tie(){g.vote('p1','p2');g.vote('p2','p1');g.vote('p3',null)}
+  tie();
+  assert.deepEqual(g.state(-1).order,['p2','p1']);
+  g.advance(15000);
+  assert.equal(g.state(-1).speakerId,'p1');
+  g.open();
+  assert.throws(()=>g.send('p3','vote',{voteId:1,targetId:'p2'}),{status:409});
+  assert.throws(()=>g.vote('p1','p3'),{status:400});
+  tie();
+  assert.deepEqual(g.state(-1).order,['p3','p1','p2']);
+  assert.equal(g.state(-1).runoff,false);
+  assert.equal(g.state(-1).deadline,g.state(-1).serverNow+15000);
+  g.open();
+  g.elect(null);
+  assert.equal(g.state(-1).order.length,3);
+  g.open();
+  g.advance(30000);
+  assert.equal(g.state(-1).stage,'clue');
+  assert.equal(g.state(-1).activeIds.length,3);
+});
+
+test('Undercover scores once, resets secret data and keeps cumulative scores',()=>{
+  const g=votingRoom(3);
+  g.elect('p3');
+  const result=g.state(-1);
+  assert.equal(result.result.winner,'undercover');
+  assert.equal(result.players[0].score,2);
+  result.result.points.p1=99;
+  assert.equal(g.state(-1).result.points.p1,2);
+  assert.throws(()=>g.vote('p2','p1'),{status:403});
+  g.send(-1,'start');
+  assert.equal(g.state(-1).result,undefined);
+  g.open();
+  g.elect('p1');
+  assert.equal(g.state(-1).result.winner,'civilian');
+  assert.deepEqual(g.state(-1).players.map(p=>p.score),[2,1,1]);
+});
+
+test('White gets one private guess with a server deadline',()=>{
+  const g=votingRoom(5,true);
+  const word=g.state('p3').private.word;
+  g.elect('p2');
+  assert.equal(g.state(-1).stage,'whiteGuess');
+  assert.equal(g.state(-1).deadline,31000);
+  assert.equal(g.state('p2').private.canGuess,true);
+  assert.equal(g.state('p3').private.canGuess,undefined);
+  assert.ok(!JSON.stringify(g.state(-1)).includes(word));
+  assert.throws(()=>g.send('p1','whiteGuess',{word}),{status:403});
+  assert.throws(()=>g.send('p2','whiteGuess',{word:' '}),{status:400});
+  g.send('p2','whiteGuess',{word:' '+word+' '});
+  assert.equal(g.state(-1).result.winner,'white');
+  assert.equal(g.state(-1).result.points.p2,2);
+  assert.throws(()=>g.send('p2','whiteGuess',{word}),{status:403});
+});
+
+test('White wrong or expired guess eliminates White and late polling honors both deadlines',()=>{
+  const g=votingRoom(5,true);
+  g.elect('p2');
+  g.send('p2','whiteGuess',{word:'ผิด'});
+  assert.deepEqual(g.state(-1).eliminatedIds,['p2']);
+  g.open();g.elect('p1');
+  assert.equal(g.state(-1).result.winner,'civilian');
+  const h=votingRoom(5,true);
+  h.vote('p1','p2');
+  h.advance(60000);
+  assert.deepEqual(h.state(-1).eliminatedIds,['p2']);
+  assert.equal(h.state(-1).stage,'clue');
+});
+
+test('Undercover final two and departure during White guess',()=>{
+  for(const [last,winner] of [['p1','civilian'],['p3','undercover']]){
+    const g=votingRoom(5,true);
+    for(const id of ['p5','p4']){g.elect(id);g.open()}
+    g.elect(last);
+    if(last==='p1'){
+      assert.equal(g.state(-1).stage,'whiteGuess');
+      const req=g.request('whiteGuess',{word:g.state('p3').private.word});
+      g.advance(30000);
+      assert.throws(()=>g.command('p2',req),{status:409});
+    }
+    assert.equal(g.state(-1).result.winner,winner);
+  }
+  const g=votingRoom(5,true);
+  g.elect('p2');g.leave('p2');
+  assert.equal(g.state(-1).phase,'waiting');
+  assert.ok(g.state(-1).players.every(p=>!p.score));
+});
+
+test('Undercover closed votes publish totals only and spectator exits preserve play',()=>{
+  const g=votingRoom();
+  const late=g.join('ผู้ชม');
+  g.elect('p4');
+  const s=g.state(-1);
+  assert.deepEqual(s.lastVote,{voteId:1,counts:{p1:0,p2:0,p3:0,p4:4,p5:0},targetId:'p4',role:'civilian'});
+  s.lastVote.counts.p4=0;
+  g.leave(late);
+  g.leave('p4');
+  assert.equal(g.state(-1).lastVote.counts.p4,4);
+  g.open();
+  assert.equal(g.state(-1).eligibleCount,4);
+  g.elect('p1');
+  assert.equal(g.state(-1).result.winner,'civilian');
+});
+
+async function undercoverTable(size){
+  const {code,token}=await api('create',{mode:'undercover',display:true});
+  const host={code,token},phones=new Map();
+  const invite=await api('invite',host);
+  assert.equal(invite.url,'https://play.example.org/#join='+code);
+  assert.ok(invite.rows.length);
+  async function join(name){
+    const joined=await api('join',{code:new URL(invite.url).hash.slice(6),name});
+    const phone={code,token:joined.token};
+    phones.set(joined.you,phone);
+    return phone;
+  }
+  for(let i=1;i<=size;i++)await join('คน'+i);
+  const state=(actor=host)=>api('state',actor);
+  async function send(action,actor=host,fields={},status=200){
+    const {version,roundId,voteId}=await state();
+    return api(action,{...actor,version,roundId,voteId,...fields},status);
+  }
+  async function elect(targetId){
+    let s=await state();
+    if(s.stage==='preview')s=await send('startClues');
+    for(const id of s.order)await send('clueDone',phones.get(id));
+    s=await send('startVote');
+    for(const id of s.activeIds)await send('vote',phones.get(id),{targetId:id===targetId?null:targetId});
+    return state();
+  }
+  return {host,phones,join,state,send,elect};
+}
+
+test('Undercover API accepts clue time only from the display at start',async()=>{
+  const {host,phones,send,state}=await undercoverTable(3);
+  await send('start',phones.values().next().value,{clueSeconds:30},403);
+  await send('start',host,{clueSeconds:301},400);
+  await send('start',host,{clueSeconds:30});
+  const s=await send('startClues',host,{clueSeconds:1});
+  assert.equal(s.clueSeconds,30);
+  assert.equal((await state(phones.get(s.speakerId))).deadline,s.deadline);
+});
+
+test('Undercover API authenticates the roster and isolates words, votes and observers',async()=>{
+  await api('create',{mode:'undercover',name:'A'},400);
+  const {host,phones,join,state,send,elect}=await undercoverTable(5);
+  const first=phones.get('p1');
+  await api('state',{...host,token:'invalid'},403);
+  await api('invite',first,403);
+  await send('start',first,{you:-1,display:true},403);
+  const preview=await send('start');
+  assert.equal(preview.mode,'undercover');
+  assert.equal(preview.you,-1);
+  assert.ok(!preview.private);
+  const words=new Map();
+  for(const [id,phone] of phones){
+    const view=await api('state',{...phone,you:-1,mode:'party'});
+    assert.equal(view.you,id);
+    assert.ok(!view.token);
+    const {word}=view.private;
+    assert.ok(word);
+    words.set(id,word);
+    const {private:mine,you,serverNow,...shared}=view;
+    const {you:screen,serverNow:time,...publicView}=preview;
+    assert.deepEqual(shared,publicView);
+    assert.deepEqual(mine,{word,canVote:false});
+    assert.ok(!JSON.stringify(preview).includes(word));
+  }
+  const late=await join('ผู้ชม');
+  assert.ok(!(await state(late)).private);
+  assert.equal((await api('invite',host)).url,'https://play.example.org/#join='+host.code);
+  await send('spyCancel',host,{},400);
+  await send('draw',first,{},400);
+  const odd=[...words.keys()].find(id=>[...words.values()].filter(v=>v===words.get(id)).length===1);
+  const civilian=[...words.keys()].find(id=>id!==odd);
+  const next=await elect(civilian);
+  assert.deepEqual(next.eliminatedIds,[civilian]);
+  assert.ok(!(await state(phones.get(civilian))).private);
+  for(const id of next.order)await send('clueDone',phones.get(id));
+  const vote=await send('startVote');
+  for(const actor of [host,late,phones.get(civilian)])await send('vote',actor,{targetId:odd},403);
+  const voter=vote.activeIds.find(id=>id!==odd);
+  await send('vote',phones.get(voter),{targetId:odd});
+  const partial=await state();
+  assert.equal(partial.castCount,1);
+  assert.ok(!JSON.stringify(partial).includes('ballots'));
+  await send('vote',phones.get(odd),{version:vote.version,targetId:null},409);
+  for(const id of vote.activeIds.filter(id=>id!==voter))
+    await send('vote',phones.get(id),{targetId:id===odd?null:odd});
+  const end=await state();
+  assert.equal(end.result.winner,'civilian');
+  assert.equal(end.result.points[civilian],1);
+  assert.equal((await send('reset')).phase,'waiting');
+  assert.equal((await send('start')).activeIds.length,6);
+  await api('leave',host);
+  await api("state",first,403);
+});
+
+test('Undercover API handles White, cancellation, removal and reset permissions',async()=>{
+  const {host,phones,join,state,send,elect}=await undercoverTable(5);
+  const start=await send('start',host,{withWhite:true});
+  const views=await Promise.all([...phones.values()].map(state));
+  const white=views.find(v=>v.private.word===null);
+  const majority=views.find(v=>views.filter(u=>u.private.word===v.private.word).length===3);
+  const phone=phones.get(white.you);
+  const late=await join('ใหม่');
+  await send('reset',phone,{},403);
+  await send('removePlayer',phone,{targetName:'ใหม่'},403);
+  await send('removePlayer',host,{targetName:'ใหม่',version:start.version},409);
+  assert.equal((await send('removePlayer',host,{targetName:'ใหม่'})).stage,'preview');
+  await api('state',late,403);
+  assert.equal((await elect(white.you)).stage,'whiteGuess');
+  assert.equal((await state(phone)).private.canGuess,true);
+  await send('whiteGuess',phones.get(majority.you),{word:majority.private.word},403);
+  assert.equal((await send('whiteGuess',phone,{word:majority.private.word})).result.winner,'white');
+  await send('start');
+  assert.equal((await send('reset')).phase,'waiting');
+  await send('start');
+  assert.equal((await send('removePlayer',host,{targetName:'คน1'})).phase,'waiting');
+  await api('state',phones.get('p1'),403);
+  await send('start');
+  await api('leave',phones.get('p2'));
+  assert.equal((await state()).phase,'waiting');
+  await api('leave',host);
+});
+
+test('Undercover switches both ways with every other mode without changing seats, QR or music',async()=>{
+  const {host,phones,send,state}=await undercoverTable(3);
+  const first=phones.get('p1');
+  const {music}=await api('addTrack',{...first,link:'https://example.org/song.mp3'});
+  const invite=await api('invite',host);
+  await send('switchGame',first,{mode:'party'},403);
+  for(const mode of ['party','choice','spy']){
+    const before=await send('start');
+    const next=await send('switchGame',host,{mode});
+    assert.equal(next.mode,mode);
+    assert.ok(next.version>before.version);
+    assert.equal(next.phase,'waiting');
+    assert.deepEqual(next.music,music);
+    assert.ok(!(await state(first)).private);
+    const playing=await send('start');
+    const back=await send('switchGame',host,{mode:'undercover'});
+    assert.ok(back.version>playing.version);
+    assert.equal(back.phase,'waiting');
+    assert.equal(back.roundId,0);
+    assert.equal(back.mode,'undercover');
+    assert.deepEqual(back.music,music);
+    assert.deepEqual(await api('invite',host),invite);
+    assert.deepEqual(back.players.map(p=>p.name),['คน1','คน2','คน3']);
+    for(const [id,phone] of phones){
+      const view=await state(phone);
+      assert.equal(view.you,id);
+      assert.ok(!view.private&&!view.hand&&!view.token);
+    }
+    await send('startClues',host,{version:before.version,roundId:before.roundId},409);
+  }
+  await api('leave',host);
+});
+
+test('Undercover web assets serve rules but keep engine and words private',async()=>{
+  for(const [url,status] of [['/games/undercover.js',200],...['card-back','civilian','undercover','mr-white'].map(id=>['/output/imagegen/undercover/'+id+'.png',200]),['/undercover-engine.mjs',404],['/undercover-words.mjs',404]]){
+    const res={statusCode:200,setHeader(){},end(){}};
+    await handle({method:'GET',url},res);
+    assert.equal(res.statusCode,status);
+  }
+});
+
+test('mouse letter activates at five, is sealed until morning and has one recipient',async()=>{
+  const {createMouseLetter}=await import('./mouse-letter.mjs');
+  const ids=['a','b','c','d','e'];
+  const small=createMouseLetter(ids.slice(0,4));
+  assert.equal(ids.some(small.isAuthor),false);
+  const round=createMouseLetter(ids,()=>2);
+  assert.deepEqual(ids.filter(round.isAuthor),['c']);
+  for(const [actor,target,body,awake] of [
+    ['a','b','hello',true],['c','c','hello',true],['c','z','hello',true],
+    ['c','b','hello',false],['c','b',' ',true],['c','b','x'.repeat(121),true]
+  ]) assert.equal(round.send(actor,target,body,awake),false);
+  assert.equal(round.send('c','a','  ได้ยินเสียงใครนะ  ',true),true);
+  assert.equal(round.send('c','b','เปลี่ยนใจ',true),false);
+  assert.equal(round.read('a',false),null);
+  assert.equal(round.read('a',true),'ได้ยินเสียงใครนะ');
+  for(const actor of [-1,'b','c','d','e']) assert.equal(round.read(actor,true),null);
+  assert.equal(createMouseLetter(ids).read('a',true),null);
+});
+
+test('mouse room authenticates and seals a letter across timed wake windows',async t=>{
+  let time=Date.now();
+  t.mock.method(Date,'now',()=>time);
+  const created=await api('create',{mode:'mouse',display:true});
+  const host={code:created.code,token:created.token};
+  const phones=[];
+  for(let i=0;i<5;i++) {
+    const p=await api('join',{code:host.code,name:'หนู'+i});
+    phones.push({code:host.code,token:p.token,id:p.you});
+  }
+  const stamp=s=>({roundId:s.roundId,version:s.version});
+  let s=await api('state',host);
+  await api('start',{...phones[0],...stamp(s)},403);
+  s=await api('start',{...host,...stamp(s)});
+  assert.equal(s.private,undefined);
+  const views=await Promise.all(phones.map(p=>api('state',p)));
+  const authors=views.filter(v=>v.private.isAuthor);
+  assert.equal(authors.length,1);
+  const author=authors[0];
+  const sender=phones.find(p=>p.id===author.you);
+  const recipient=phones.find(p=>p.id!==author.you);
+  const payload={recipient:recipient.id,text:'เจอกันตอนเช้า'};
+  time+=(author.private.hour-1)*10000;
+  s=await api('state',sender);
+  assert.equal(s.private.canSend,true);
+  await api('sendLetter',{...recipient,...payload,...stamp(s),you:author.you,isAwake:true},403);
+  const sent=await api('sendLetter',{...sender,...payload,...stamp(s)});
+  await api('sendLetter',{...sender,...payload,...stamp(s)},409);
+  await api('sendLetter',{...sender,...payload,...stamp(sent)},403);
+  assert.equal((await api('state',recipient)).private.letter,null);
+  time+=60000;
+  assert.equal((await api('state',recipient)).private.letter,payload.text);
+  assert.equal((await api('state',sender)).private.letter,null);
+  s=await api('state',host);
+  assert.equal(s.stage,'morning');
+  assert.equal(s.private,undefined);
+  await api('reset',{...host,...stamp(s)});
+  assert.equal((await api('state',recipient)).private,undefined);
+});
+
+test('mouse letter checks the server hour even when a phone skips several polls',async()=>{
+  const {createMouseEngine}=await import('./mouse-engine.mjs');
+  let time=0;
+  const room=createMouseEngine({code:'ABCDEF12',now:()=>time,pick:n=>n===6?2:0});
+  const players=Array.from({length:5},(_,i)=>room.join('หนู'+i));
+  function send(actor,action,extra={}){
+    const {version,roundId}=room.state(actor);
+    room.command(actor,{action,version,roundId,...extra});
+  }
+  send(-1,'start');
+  const late=room.join('รอรอบหน้า');
+  assert.equal(room.state(late).private,undefined);
+  const mail={recipient:players[1],text:'สวัสดี',hour:3,isAwake:true};
+  time=19999;
+  assert.throws(()=>send(players[0],'sendLetter',mail),{status:403});
+  time=20000;
+  assert.equal(room.state(players[0]).private.canSend,true);
+  time=30000;
+  assert.throws(()=>send(players[0],'sendLetter',mail),{status:403});
+  time=60000;
+  assert.equal(room.state(-1).stage,'morning');
 });

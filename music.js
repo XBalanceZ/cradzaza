@@ -5,6 +5,7 @@ window.roomMusicUI=(()=>{
   const toggle=$('playTrack'),queue=$('musicQueue');
   function playback(label,disabled=false){
     if(video && !disabled)queue.classList.toggle('withVideo',label==='พักเพลง'||label==='เล่นเพลง');
+    ambience.queuePlaying(label==='พักเพลง');
     toggle.title=label;
     toggle.setAttribute('aria-label',label);
     toggle.classList.toggle('playing',label==='พักเพลง');
@@ -182,6 +183,11 @@ window.roomMusicUI=(()=>{
   return {
     get revision(){return revision},
     sync(s,current){
+      const owner=s.display?s.you===-1:s.you===0;
+      const playing=owner&&s.phase==='playing'&&s.mode!=='mouse';
+      $('privateAmbience').hidden=!playing||s.display;
+      $('roomAmbience').hidden=!playing||!s.display;
+      ambience.setMode(playing?s.mode:null);
       $('roomMusic').hidden=!s.display;
       if(!s.display)return;
       session=current;
@@ -189,6 +195,7 @@ window.roomMusicUI=(()=>{
       update(s.music);
     },
     clear(){
+      ambience.setMode(null);
       session=track=revision=undefined;
       host=false;
       closePlayer();
