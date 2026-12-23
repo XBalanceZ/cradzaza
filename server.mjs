@@ -41,7 +41,7 @@ const assets=new Map();
 const spyImages=spy.locations.flatMap(location=>location.jobs.map(job=>job.id));
 const images=[
   'card-back.jpg',
-  ...['cover','card-back','cheese','cheese-gone','thief','letter','villager','accomplice'].map(id=>'output/imagegen/mouse/'+id+'.png'),
+  ...['cover','card-back','cheese','cheese-gone','thief','letter','villager','accomplice','sleepy'].map(id=>'output/imagegen/mouse/'+id+'.png'),
   ...['cover','card-back','civilian','undercover','mr-white'].map(id=>'output/imagegen/undercover/'+id+'.png'),
   ...[...spyImages,'spy','card-back'].map(id=>'output/imagegen/spyfall/cropped/'+id+'.png')
 ];

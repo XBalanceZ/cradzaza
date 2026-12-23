@@ -37,7 +37,7 @@
                     <strong>Undercover</strong>ตามหาคำต่าง · จอกลาง + มือถือ 3 คนขึ้นไป</button>
                 <button data-game="mouse" aria-pressed="false">
                     <span class="art mouseArt" aria-hidden="true"></span>
-                    <strong>หนูจดหมาย</strong>จับหนูขโมยชีส · จอกลาง + มือถือ</button>
+                    <strong>Cheese Thief</strong>5 คนขึ้นไป · จอกลาง + มือถือ</button>
             </div>
             <button class="main" id="start">เล่นบนเครื่องเดียว　→</button>
             <button id="screenHost">จอกลาง iPad · สร้างห้องพร้อม QR</button>
@@ -88,6 +88,7 @@
             <div id="mouseSettings" hidden>
                 <label>เวลาตื่นต่อช่วง<select id="mouseSeconds"></select></label>
                 <label>เวลาโหวต<select id="mouseVoteSeconds"></select></label>
+                <label>หนูจดหมายปริศนา · 5 คนขึ้นไป<input id="mouseWithLetter" type="checkbox" checked></label>
             </div>
             <button id="mouseTest" hidden>ทดสอบเสียงภาษาไทย</button>
             <section id="mousePhone" hidden>
@@ -103,14 +104,10 @@
                     <strong id="mouseTeam"></strong>
                     <p id="mouseLetter"></p>
                     <button id="mouseTake" class="main" hidden>🧀 หยิบชีส</button>
-                    <select id="mouseRecruit" aria-label="เลือกลูกสมุน" hidden></select>
-                    <select id="mouseInspect" aria-label="ดูเวลาเพื่อน" hidden></select>
+                    <div id="mouseRecruit" class="mouseChoices" role="group" aria-label="เลือกลูกสมุน" hidden></div>
+                    <div id="mouseInspect" class="mouseChoices" role="group" aria-label="ดูเวลาเพื่อน" hidden></div>
                     <strong id="mouseInsight" aria-live="polite"></strong>
-                    <form id="mouseMail" hidden>
-                        <select id="mouseTo" required aria-label="ผู้รับ"></select>
-                        <textarea id="mouseText" placeholder="จดหมายลับ" aria-label="จดหมายลับ" maxlength="120" required></textarea>
-                        <button class="main">ส่งจดหมาย</button>
-                    </form>
+
                 </div>
             </section>
             <section id="mouseBoard" hidden>

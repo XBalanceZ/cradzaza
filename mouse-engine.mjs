@@ -1,6 +1,6 @@
 import {matchesRound} from './round-version.mjs';
 import {randomInt} from 'node:crypto';
-import {createMouseLetter} from './mouse-letter.mjs';
+import {drawSuspects} from './mouse-letter.mjs';
 
 import mouse from './games/mouse.js';
 function requireRound(condition, message, status = 403) {
@@ -30,6 +30,17 @@ export function createMouseEngine({code, initialVersion = 1, now = Date.now, pic
     if (round && !round.result && round.start !== null) {
       const hour = Math.min(7, 1 + Math.floor((time - round.start) / round.hourLength));
       if (hour > round.hour) {
+        const theftHour = round.hours.get(round.thief);
+        if (!round.accomplice && round.hour <= theftHour && hour >= theftHour) {
+          const peers = awakeWith(round.thief);
+          if (peers.length === 1) round.accomplice = peers[0];
+          else if (round.stolen && hour > theftHour && peers.length > 1) {
+            round.accomplice = peers[pick(peers.length)];
+          }
+        }
+        if (hour === 7 && round.reader) {
+          round.letter = drawSuspects(round,pick)?.map(id => players.get(id)) ?? null;
+        }
         round.hour = hour;
         version++;
       }
@@ -57,9 +68,19 @@ export function createMouseEngine({code, initialVersion = 1, now = Date.now, pic
     players.delete(id);
     version++;
   }
+  function awakeWith(actor) {
+    const hour = round.hours.get(actor);
+    return [...round.hours.keys()].filter(id => id !== actor &&
+      (round.hours.get(id) === hour || (id === round.sleepy && round.extraHour === hour)));
+  }
+  function recruitTargets() {
+    const peers = awakeWith(round.thief);
+    return peers.length ? peers : [...round.hours.keys()].filter(id => id !== round.thief);
+  }
   function canInspect(actor) {
+    if (actor === round.sleepy || actor === round.thief || actor === round.reader) return false;
     return round.hours.size > 1 && round.hours.get(actor) === round.hour &&
-      !round.inspections.has(actor) && [...round.hours.values()].filter(h => h === round.hour).length === 1;
+      !round.inspections.has(actor) && awakeWith(actor).length === 0;
   }
   function canRecruit(actor) {
     return round.hours.size > 1 && actor === round.thief && round.stolen &&
@@ -72,16 +93,25 @@ export function createMouseEngine({code, initialVersion = 1, now = Date.now, pic
     requireRound(!round?.result || request.action==='reset','จบรอบแล้ว');
     if (request.action === 'start') {
       requireRound(actor === -1 && !round, 'เฉพาะจอกลางในห้องรอ');
-      requireRound(players.size > 0, 'รอผู้เล่น', 400);
+      requireRound(players.size >= mouse.minPlayers, 'ต้องมีผู้เล่นอย่างน้อย '+mouse.minPlayers+' คน', 400);
       const ids = [...players.keys()];
       const seconds = request.hourSeconds === undefined ? mouse.durations[0] : request.hourSeconds;
       requireRound(mouse.durations.includes(seconds), 'เวลาแต่ละช่วงไม่ถูกต้อง', 400);
       const voteSeconds = request.voteSeconds === undefined ? mouse.defaultVoteSeconds : request.voteSeconds;
       requireRound(mouse.voteDurations.includes(voteSeconds), 'เวลาโหวตไม่ถูกต้อง', 400);
+      const withLetter = request.withLetter === undefined ? true : request.withLetter;
+      requireRound(typeof withLetter === 'boolean', 'ตัวเลือกจดหมายไม่ถูกต้อง', 400);
       round = {voteSeconds, hourLength:seconds * 1000, start:null, hour:0, hours:new Map(ids.map(id => [id, 1 + pick(6)])),
-        mail:createMouseLetter(ids, pick), sent:false, inspections:new Map(), accomplice:null};
-      const candidates = ids.filter(id => !round.mail.isAuthor(id));
+        reader:withLetter && ids.length >= 5 ? ids[pick(ids.length)] : null, inspections:new Map(), accomplice:null};
+      const candidates = ids.filter(id => id !== round.reader);
       round.thief = candidates[pick(candidates.length)];
+      if (ids.length >= 7) {
+        const eligible = candidates.filter(id => id !== round.thief);
+        round.sleepy = eligible[pick(eligible.length)];
+        const first = round.hours.get(round.sleepy);
+        const second = 1 + pick(5);
+        round.extraHour = second >= first ? second + 1 : second;
+      }
       round.stolen = false;
       round.votes = new Map();
       roundId++;
@@ -100,7 +130,10 @@ export function createMouseEngine({code, initialVersion = 1, now = Date.now, pic
       requireRound(round && (inspect ? canInspect(actor) : canRecruit(actor)), 'ใช้สิทธิ์นี้ไม่ได้');
       requireRound(actor !== request.targetId && round.hours.has(request.targetId), 'เลือกเพื่อนในรอบนี้', 400);
       if (inspect) round.inspections.set(actor, request.targetId);
-      else round.accomplice = request.targetId;
+      else {
+        requireRound(recruitTargets().includes(request.targetId), 'เลือกได้เฉพาะคนที่ตื่นพร้อมกัน');
+        round.accomplice = request.targetId;
+      }
     } else if (request.action === 'startVote') {
       requireRound(actor === -1 && round?.hour === 7 && !round.voteEnd && !round.result, 'เปิดโหวตไม่ได้');
       if (!round.stolen) finishVote();
@@ -114,10 +147,6 @@ export function createMouseEngine({code, initialVersion = 1, now = Date.now, pic
       requireRound(actor !== request.targetId && round.hours.has(request.targetId), 'เลือกเพื่อนในรอบนี้', 400);
       round.votes.set(actor, request.targetId);
       if (round.votes.size === round.hours.size) finishVote();
-    } else if (request.action === 'sendLetter') {
-      requireRound(round && round.hours.get(actor) === round.hour, 'ส่งได้เฉพาะช่วงที่ตื่น');
-      requireRound(round.hours.has(request.recipient) && round.mail.send(actor, request.recipient, request.text, true), 'ส่งจดหมายไม่ได้');
-      round.sent = true;
     } else {
       requireRound(false, 'คำสั่งไม่ถูกต้อง', 400);
     }
@@ -154,17 +183,20 @@ export function createMouseEngine({code, initialVersion = 1, now = Date.now, pic
     }
     if (round?.hours.has(actor) && !round.result) {
       const hour = round.hours.get(actor);
-      const isAuthor = round.mail.isAuthor(actor);
+      const isReader = actor === round.reader;
       const target = round.inspections.get(actor);
       view.private = {
+        ...(actor === round.sleepy ? {extraHour:round.extraHour} : {}),
+        ...(canRecruit(actor) ? {recruitIds:recruitTargets()} : {}),
         isAccomplice:actor === round.accomplice,
+        ...(actor === round.accomplice && round.hour === 7 ? {thiefName:players.get(round.thief)} : {}),
         recruited:actor === round.thief && players.has(round.accomplice) ? round.accomplice : null,
         canRecruit:canRecruit(actor), canInspect:canInspect(actor),
         inspection:target && players.has(target) && hour === round.hour ? {id:target,hour:round.hours.get(target)} : null,
-        hour, isAuthor, sent:isAuthor && round.sent, isThief:actor === round.thief,
+        hour, isReader, isThief:actor === round.thief,
         canTake:actor === round.thief && hour === round.hour && !round.stolen,
-        canVote:view.stage === 'vote' && !round.votes.has(actor), canSend:isAuthor && !round.sent && hour === round.hour,
-        letter:round.mail.read(actor, !night)};
+        canVote:view.stage === 'vote' && !round.votes.has(actor),
+        letter:isReader && round.letter ? [...round.letter] : null};
     }
     return view;
   }

@@ -120,7 +120,12 @@ document.querySelectorAll('.leave').forEach(btn=>btn.onclick=()=>{
   modal('<h2>กลับไปเลือกเกม?</h2><p>ประวัติรอบนี้จะหายไป</p><button class="main" id="leaveNow">กลับหน้าเลือกเกม</button>');
   $('leaveNow').onclick=()=>{$('dlg').close();leaveGame()};
 });
-$('rules').onclick=()=>modal(games[mode].rules);
+function showRules(game){
+  const content=Array.isArray(game.rules)?game.rules.join(''):game.rules;
+  modal('<div class="gameGuide"><h2>'+game.title+'</h2>'+content+'</div>');
+  $('dbody').scrollTop=0;
+}
+$('rules').onclick=()=>showRules(games[mode]);
 $('reset').onclick=()=>{modal('<h2>สับไพ่เริ่มใหม่?</h2><p>ประวัติรอบนี้จะหายไป</p><button id="yes" class="main">สับใหม่</button>');$('yes').onclick=()=>{$('dlg').close();reset()}};
 
 $('wrap').onpointermove=e=>{const r=$('wrap').getBoundingClientRect();$('tilt').style.transform=`translateY(-6px) rotateY(${((e.clientX-r.left)/r.width-.5)*10}deg) rotateX(${(.5-(e.clientY-r.top)/r.height)*10}deg)`};

@@ -335,7 +335,7 @@ body:has(.spyTable:not(.waitingRoom)) .snow{display:none}
 #ucDuration label{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:10px;text-align:left}
 #online #ucDuration input{width:5.5em;padding:9px;color:#ffe4ab;background:#211e2b;text-align:center;font-weight:bold}
 #ucOption{padding:10px;cursor:pointer}
-#online #ucWhite{width:18px;height:18px;vertical-align:middle;accent-color:#ffc451}
+#online #violet{width:18px;height:18px;vertical-align:middle;accent-color:#ffc451}
 #ucActions{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
 #ucActions button{min-height:46px;overflow-wrap:anywhere}
 #ucActions button:only-child{background:linear-gradient(110deg,#efaf42,#ffe8aa);color:#161220;font-weight:bold}
@@ -482,8 +482,8 @@ body:has(.mouseTable) .snow{display:none}
 .mouseRound.bigScreen :is(#mouseDetail,#mouseDecision){font-size:clamp(16px,3dvh,32px)}
 #online #mouseDecision{display:grid;gap:8px;justify-items:center;min-width:0;overflow-wrap:anywhere}
 #online .mouseRound.bigScreen #mouseDecision{width:min(100%,72vw)}
-#mouseDecision button,#mouseTake{width:100%;min-height:46px;overflow-wrap:anywhere}
-.mouseTable #begin,#mouseDecision button,#mouseTake{
+#mouseDecision > button,#mouseTake{width:100%;min-height:46px;overflow-wrap:anywhere}
+.mouseTable #begin,#mouseDecision > button,#mouseTake{
   background:linear-gradient(110deg,#efaf42,#ffe8aa);color:#161220;font-weight:bold;font-size:1.1rem
 }
 #online .mouseAction.bigScreen #mouseDecision{
@@ -520,8 +520,8 @@ body:has(.mouseTable) .snow{display:none}
 #mouseRole span{font-size:1.23em;font-weight:700}
 #mouseTeam:empty{display:none}
 #mouseTeam{color:#d4adff}
-#mouseSecret,#mouseMail{display:grid;gap:10px;justify-items:center;min-width:0}
-#mouseSecret:not(:has(> :is(button,select,form):not([hidden]),> :is(p,strong):not(:empty))){display:none}
+#mouseSecret{display:grid;gap:10px;justify-items:center;min-width:0}
+#mouseSecret:not(:has(> :is(button,.mouseChoices):not([hidden]),> :is(p,strong):not(:empty))){display:none}
 @media(max-width:700px){
   .bigScreen :is(#mouseTime,#mouseVoteTime){left:16px;transform:none}
   #online .mouseAction.bigScreen #mouseDecision{width:calc(100vw - 136px);left:12px;transform:none}
@@ -535,12 +535,18 @@ body:has(.mouseTable) .snow{display:none}
 [data-mouse-role="villager"]{color:#84edc4}
 [data-mouse-role="thief"]{color:#ff9299}
 [data-mouse-role="accomplice"]{color:#d4adff}
+[data-mouse-role="sleepy"]{color:#ffbf88}
 [data-mouse-role="letter"]{color:#88d6ff}
 #mouseLetter{white-space:pre-wrap;overflow-wrap:anywhere}
 #mouseLetter:empty{display:none}
-#mouseMail{width:100%}
+#online #mouseWithLetter{width:22px;height:22px;accent-color:#ffc451}
+#mouseSettings label:has(input:disabled){opacity:.65}
 #mouseInsight:empty{display:none}
-#mouseRecruit,#mouseInspect,#mouseMail :is(select,textarea){max-width:85vw;width:100%;min-width:0;font:inherit;padding:10px;border-radius:12px;background:#132735;color:white}
+.mouseChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:min(100%,85vw)}
+.mouseChoices strong{grid-column:1/-1;color:#ffe39d}
+.mouseChoices button{min-height:48px;overflow-wrap:anywhere;border-radius:14px;background:#36264d;border-color:#cda8ff80;color:#f4eaff;font-weight:600}
+.mouseChoices button:last-child:nth-child(even){grid-column:1/-1}
+.mouseChoices button:is(:active,:focus-visible){background:#654490}
 
 #spyArt.winnerCard,#mouseDecision .winnerCard{
   width:min(32vw,22dvh,220px);max-width:100%;aspect-ratio:3/4;
@@ -584,4 +590,34 @@ body:has(.mouseTable) .snow{display:none}
   .mouseResult #mouseDecision header h2{font-size:1.8em}
   .mouseTally :is(th,td){padding:.65em .55em}
   #online:has(.mouseResult.bigScreen){padding-bottom:calc(clamp(96px,18vmin,168px) + 72px)}
+}
+
+#dlg:has(.gameGuide){
+  width:min(94vw,900px);max-height:90dvh;padding:0;overflow:hidden
+}
+#dlg:has(.gameGuide) #dbody{max-height:calc(90dvh - 72px);overflow:auto;overscroll-behavior:contain}
+#dlg:has(.gameGuide) > form{padding:8px 18px;border-top:1px solid #ffffff24}
+#dlg:has(.gameGuide) > form button{padding:6px 24px;min-height:44px}
+.gameGuide{padding:clamp(14px,3vw,26px);line-height:1.55;color:#e8e5f2}
+.gameGuide h2{color:white;line-height:1.35;font-size:clamp(20px,4vw,26px)}
+.gameGuide h3,.gameGuide b,.gameGuide li::marker{color:#ffe19a}
+.gameGuide ol{padding-left:1.55em}
+.gameGuide li,.gameGuide>p{margin-top:.55em}
+.guideRoles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:1em 0}
+.gameGuide>h3{margin-top:1em}
+.guideRoles.pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+.guideRoles.pair>div:last-child:nth-child(odd){grid-column:1/-1}
+.guideRoles .gold{--role:#ffe19a}
+.guideRoles [data-mouse-role]{--role:currentColor}
+.guideRoles [data-mouse-role] p{color:#e8e5f2}
+.guideRoles .mint{--role:#84edc4}
+.coral{--role:#ff999f}
+.violet{--role:#d2c1ff}
+.guideRoles>div{border-radius:12px;background:#ffffff08;border-top:3px solid var(--role);padding:12px}
+.guideRoles h3,.guideRoles b{color:var(--role)}
+.guideRoles b{font-size:.9em}
+.guideRoles p{margin-top:.45em}
+@media(max-width:700px){
+  .guideRoles,.guideRoles.pair{grid-template-columns:1fr}
+  .guideRoles h3{display:inline;margin-right:.6em}
 }

@@ -1404,23 +1404,17 @@ test('Undercover web assets serve rules but keep engine and words private',async
   }
 });
 
-test('mouse letter activates at five, is sealed until morning and has one recipient',async()=>{
-  const {createMouseLetter}=await import('./mouse-letter.mjs');
-  const ids=['a','b','c','d','e'];
-  const small=createMouseLetter(ids.slice(0,4));
-  assert.equal(ids.some(small.isAuthor),false);
-  const round=createMouseLetter(ids,()=>2);
-  assert.deepEqual(ids.filter(round.isAuthor),['c']);
-  for(const [actor,target,body,awake] of [
-    ['a','b','hello',true],['c','c','hello',true],['c','z','hello',true],
-    ['c','b','hello',false],['c','b',' ',true],['c','b','x'.repeat(121),true]
-  ]) assert.equal(round.send(actor,target,body,awake),false);
-  assert.equal(round.send('c','a','  ได้ยินเสียงใครนะ  ',true),true);
-  assert.equal(round.send('c','b','เปลี่ยนใจ',true),false);
-  assert.equal(round.read('a',false),null);
-  assert.equal(round.read('a',true),'ได้ยินเสียงใครนะ');
-  for(const actor of [-1,'b','c','d','e']) assert.equal(round.read(actor,true),null);
-  assert.equal(createMouseLetter(ids).read('a',true),null);
+test('mystery letter excludes reader and accomplice and varies thief position',async()=>{
+  const {drawSuspects}=await import('./mouse-letter.mjs');
+  const hours=new Map(['r','t','a','b','c'].map(id=>[id,1]));
+  const round={hours,reader:'r',thief:'t',accomplice:'a'};
+  for(let i=0;i<3;i++){
+    const names=drawSuspects(round,n=>n===3?i:0);
+    assert.equal(names[i],'t');
+    assert.deepEqual(names.sort(),['b','c','t']);
+  }
+  hours.delete('c');
+  assert.equal(drawSuspects(round),null);
 });
 
 test('mouse room authenticates and seals a letter across timed wake windows',async t=>{
@@ -1442,7 +1436,8 @@ test('mouse room authenticates and seals a letter across timed wake windows',asy
   assert.equal((await api('state',host)).stage,'preview');
   const card=(await api('state',phones[0])).private;
   assert.ok(card.hour>=1 && card.hour<=6);
-  assert.equal(card.canTake||card.canSend,false);
+  assert.equal(card.canTake,false);
+  assert.equal(card.letter,null);
   await api('startNight',{...phones[0],...stamp(s)},403);
   s=await api('startNight',{...host,...stamp(s)});
   time+=3999;
@@ -1450,54 +1445,51 @@ test('mouse room authenticates and seals a letter across timed wake windows',asy
   time++;
   assert.equal((await api('state',host)).hour,1);
   const views=await Promise.all(phones.map(p=>api('state',p)));
-  const authors=views.filter(v=>v.private.isAuthor);
-  assert.equal(authors.length,1);
-  const author=authors[0];
-  const sender=phones.find(p=>p.id===author.you);
-  const recipient=phones.find(p=>p.id!==author.you);
-  const payload={recipient:recipient.id,text:'เจอกันตอนเช้า'};
-  time+=(author.private.hour-1)*10000;
-  s=await api('state',sender);
-  assert.equal(s.private.canSend,true);
-  await api('sendLetter',{...recipient,...payload,...stamp(s),you:author.you,isAwake:true},403);
-  const sent=await api('sendLetter',{...sender,...payload,...stamp(s)});
-  await api('sendLetter',{...sender,...payload,...stamp(s)},409);
-  await api('sendLetter',{...sender,...payload,...stamp(sent)},403);
-  assert.equal((await api('state',recipient)).private.letter,null);
-  time+=60000;
-  assert.equal((await api('state',recipient)).private.letter,payload.text);
-  assert.equal((await api('state',sender)).private.letter,null);
+  const readers=views.filter(v=>v.private.isReader);
+  assert.equal(readers.length,1);
+  assert.ok(views.every(v=>v.private.letter===null));
+  const reader=phones.find(p=>p.id===readers[0].you);
+  const thief=views.find(v=>v.private.isThief);
+  const name=id=>s.players.find(p=>p.id===id).name;
+  time+=59999;
+  assert.equal((await api('state',reader)).private.letter,null);
+  time++;
   s=await api('state',host);
   assert.equal(s.stage,'morning');
   assert.equal(s.private,undefined);
+  const letter=(await api('state',reader)).private.letter;
+  assert.equal(new Set(letter).size,3);
+  assert.ok(letter.includes(name(thief.you)));
+  assert.ok(!letter.includes(name(reader.id)));
+  for(const p of phones){
+    assert.deepEqual((await api('state',p)).private.letter,p===reader?letter:null);
+  }
   await api('reset',{...host,...stamp(s)});
-  assert.equal((await api('state',recipient)).private,undefined);
+  assert.equal((await api('state',reader)).private,undefined);
 });
 
-test('mouse letter checks the server hour even when a phone skips several polls',async()=>{
+test('host can disable the mystery letter independently of sleepy mouse',async()=>{
   const {createMouseEngine}=await import('./mouse-engine.mjs');
-  let time=0;
-  const room=createMouseEngine({code:'ABCDEF12',now:()=>time,pick:n=>n===6?2:0});
-  const players=Array.from({length:5},(_,i)=>room.join('หนู'+i));
-  function send(actor,action,extra={}){
-    const {version,roundId}=room.state(actor);
-    room.command(actor,{action,version,roundId,...extra});
+  for(const count of [4,5,7]){
+    const g=createMouseEngine({pick:()=>0});
+    const ids=Array.from({length:count},(_,i)=>g.join('หนู'+i));
+    const send=(action,withLetter)=>{
+      const {version,roundId}=g.state(-1);
+      g.command(-1,{action,version,roundId,withLetter});
+    };
+    if(count<5){
+      for(const enabled of [false,true])assert.throws(()=>send('start',enabled),{status:400});
+      continue;
+    }
+    assert.throws(()=>send('start','false'),{status:400});
+    for(const enabled of [false,true]){
+      send('start',enabled);
+      const cards=ids.map(id=>g.state(id).private);
+      assert.equal(cards.filter(c=>c.isReader).length,Number(enabled&&count>=5));
+      assert.equal(cards.filter(c=>c.extraHour).length,Number(count>=7));
+      send('reset');
+    }
   }
-  time=-4000;
-  send(-1,'start');
-  send(-1,'startNight');
-  time=0;
-  const late=room.join('รอรอบหน้า');
-  assert.equal(room.state(late).private,undefined);
-  const mail={recipient:players[1],text:'สวัสดี',hour:3,isAwake:true};
-  time=19999;
-  assert.throws(()=>send(players[0],'sendLetter',mail),{status:403});
-  time=20000;
-  assert.equal(room.state(players[0]).private.canSend,true);
-  time=30000;
-  assert.throws(()=>send(players[0],'sendLetter',mail),{status:403});
-  time=60000;
-  assert.equal(room.state(-1).stage,'morning');
 });
 
 test('mouse display serves all six night calls and the morning announcement',async()=>{
@@ -1528,7 +1520,7 @@ test('mouse theft is private, votes are single-use and ties favor the thief',asy
     send(-1,'startNight');
     time=0;
     const [writer,thief,other]=ids;
-    assert.equal(g.state(writer).private.isAuthor,true);
+    assert.equal(g.state(writer).private.isReader,true);
     assert.equal(g.state(thief).private.canTake,true);
     assert.throws(()=>send(writer,'takeCheese'),{status:403});
     if(scenario!=='missed'){
@@ -1574,30 +1566,38 @@ test('mouse solo inspection expires, recruitment switches sides without changing
     assert.throws(()=>send(thief,'recruit',writer),{status:403});
     send(thief,'takeCheese');
     for(const target of [late,thief]){
-      for(const action of ['inspectHour','recruit'])assert.throws(()=>send(thief,action,target),{status:400});
+      assert.throws(()=>send(thief,'recruit',target),{status:400});
     }
     send(thief,'recruit',writer);
     assert.throws(()=>send(thief,'recruit',a),{status:403});
     assert.equal(g.state(writer).private.isAccomplice,true);
+    assert.equal(g.state(writer).private.thiefName,undefined);
     assert.equal(g.state(writer).private.recruited,null);
     assert.equal(g.state(a).private.recruited,null);
     assert.equal(g.state(-1).result,undefined);
-    send(thief,'inspectHour',writer);
-    assert.deepEqual(g.state(thief).private.inspection,{id:writer,hour:2});
-    assert.equal(g.state(writer).private.inspection,null);
-    assert.throws(()=>send(thief,'inspectHour',a),{status:403});
+    assert.throws(()=>send(thief,'inspectHour',writer),{status:403});
     time+=10000;
     assert.equal(g.state(thief).private.inspection,null);
-    send(writer,'sendLetter',null,{recipient:a,text:'hello'});
-    send(writer,'inspectHour',c);
+    assert.equal(g.state(writer).private.letter,null);
+    assert.throws(()=>send(writer,'inspectHour',c),{status:403});
     time+=10000;
     assert.equal(g.state(a).private.canInspect,false);
     assert.throws(()=>send(a,'inspectHour',c),{status:403});
+    time=34000;
+    send(c,'inspectHour',writer);
+    assert.deepEqual(g.state(c).private.inspection,{id:writer,hour:2});
+    assert.throws(()=>send(c,'inspectHour',a),{status:403});
     time=64000;
-    assert.equal(g.state(writer).private.inspection,null);
+    assert.equal(g.state(c).private.inspection,null);
     assert.throws(()=>send(c,'inspectHour',a),{status:403});
     send(-1,'startVote');
+    assert.equal(g.state(writer).private.thiefName,'thief');
+    const suspects=g.state(writer).private.letter;
+    assert.equal(suspects.length,3);
+    assert.ok(suspects.includes('thief'));
+    assert.ok(!suspects.includes('late'));
     send(a,'vote',caught?thief:writer);
+    assert.deepEqual(g.state(writer).private.letter,suspects);
     time+=30000;
     assert.deepEqual(g.state(-1).result.winners,caught?[a,b,c]:[writer,thief]);
   }
@@ -1608,7 +1608,7 @@ test('mouse host selects a validated duration for all six wake windows',async()=
   for(const seconds of [10,15,20,30,45,60]){
     let time=0;
     const game=createMouseEngine({now:()=>time,pick:()=>0});
-    const player=game.join('A');
+    const [player]=['A','B','C','D','E'].map(name=>game.join(name));
     function send(actor,action,hourSeconds){
       const {version,roundId}=game.state(actor);
       game.command(actor,{version,roundId,action,hourSeconds});
@@ -1633,7 +1633,7 @@ test('mouse host selects a validated duration for all six wake windows',async()=
 test('game artwork uses cacheable WebP while room responses stay private',async()=>{
   const paths=[
     'card-back',
-    ...['cover','card-back','cheese','cheese-gone','thief','letter','villager','accomplice'].map(id=>'output/imagegen/mouse/'+id),
+    ...['cover','card-back','cheese','cheese-gone','thief','letter','villager','accomplice','sleepy'].map(id=>'output/imagegen/mouse/'+id),
     ...['cover','card-back','civilian','undercover','mr-white'].map(id=>'output/imagegen/undercover/'+id),
     ...['spy','card-back',...spy.locations.flatMap(l=>l.jobs.map(j=>j.id))].map(id=>'output/imagegen/spyfall/cropped/'+id)
   ];
@@ -1845,7 +1845,7 @@ test('mouse display resets an active vote, preserves seats and rejects an earlie
   const {code,token}=await api('create',{mode:'mouse',display:true});
   const host={code,token};
   const phones=[];
-  for(const name of ['A','B','C']){
+  for(const name of ['A','B','C','D','E']){
     const player=await api('join',{code,name});
     phones.push({code,token:player.token,id:player.you});
   }
@@ -1877,7 +1877,7 @@ test('only the thief can recruit after taking cheese and before the wake window 
   const {createMouseEngine}=await import('./mouse-engine.mjs');
   let time=0;
   const game=createMouseEngine({now:()=>time,pick:()=>0});
-  const thief=game.join('A'),other=game.join('B'),target=game.join('C');
+  const [,thief,other,target]=['A','B','C','D','E'].map(name=>game.join(name));
   function send(actor,action){
     const {roundId,version}=game.state(actor);
     game.command(actor,{roundId,version,action,targetId:target});
@@ -1901,7 +1901,7 @@ test('mouse vote timer uses the host setting independently of wake windows',asyn
   for(const voteSeconds of [undefined,10,15,20,30,45,60,90,120]){
     let time=0;
     const game=createMouseEngine({now:()=>time,pick:()=>0});
-    const thief=game.join('A'), other=game.join('B');
+    const [,thief,other]=['A','B','C','D','E'].map(name=>game.join(name));
     function send(actor,action,seconds){
       const {version,roundId}=game.state(actor);
       game.command(actor,{version,roundId,action,voteSeconds:seconds,hourSeconds:15});
@@ -1920,5 +1920,73 @@ test('mouse vote timer uses the host setting independently of wake windows',asyn
     assert.equal(game.state(other).stage,'vote');
     time++;
     assert.equal(game.state(other).stage,'result');
+  }
+});
+
+test('sleepy mouse wakes twice and counts for both shared hours',async()=>{
+  const {createMouseEngine}=await import('./mouse-engine.mjs');
+  for(const size of [6,7,10]){
+    let time=0;
+    const picks=[5,3,0,0,2,4,5];
+    const g=createMouseEngine({now:()=>time,pick:n=>n===6&&picks.length?picks.shift():n===5?2:0});
+    const ids=Array.from({length:size},(_,i)=>g.join(String(i)));
+    const send=(id,action)=>{const {version,roundId}=g.state(id);g.command(id,{action,version,roundId})};
+    send(-1,'start');
+    const special=ids.filter(id=>g.state(id).private.extraHour);
+    assert.equal(special.length,size>=7?1:0);
+    if(size<7)continue;
+    const [sleepy]=special;
+    const role=g.state(sleepy).private;
+    assert.ok(!role.isReader&&!role.isThief);
+    assert.notEqual(role.hour,role.extraHour);
+    assert.equal(g.state(-1).private,undefined);
+    send(-1,'startNight');
+    for(const hour of [role.hour,role.extraHour].sort((a,b)=>a-b)){
+      time=4000+(hour-1)*10000;
+      assert.equal(g.state(sleepy).private.canInspect,false);
+      for(const id of ids.filter(i=>g.state(i).private.hour===hour))assert.equal(g.state(id).private.canInspect,false);
+    }
+  }
+});
+
+test('sleepy second wake auto-joins the thief or limits the choice to awake peers',async()=>{
+  const {createMouseEngine}=await import('./mouse-engine.mjs');
+  for(const scenario of ['pair','choose','timeout']){
+    let time=0;
+    const picks=[5,3,0,scenario==='pair'?1:3,2,4,5,0,0,0,2];
+    const g=createMouseEngine({now:()=>time,pick:()=>picks.shift()??0});
+    const [writer,thief,sleepy,peer]=Array.from({length:7},(_,i)=>g.join(String(i)));
+    function send(id,action,targetId){
+      const {version,roundId}=g.state(id);
+      g.command(id,{action,version,roundId,targetId});
+    }
+    send(-1,'start');send(-1,'startNight');
+    time=4000;
+    assert.equal(g.state(sleepy).private.extraHour,4);
+    assert.equal(g.state(sleepy).private.canInspect,false);
+    time=34000;
+    assert.equal(g.state(sleepy).private.isAccomplice,scenario==='pair');
+    assert.equal(g.state(sleepy).private.thiefName,undefined);
+    send(thief,'takeCheese');
+    if(scenario!=='pair'){
+      assert.deepEqual(g.state(thief).private.recruitIds,[sleepy,peer]);
+      assert.equal(g.state(peer).private.recruitIds,undefined);
+      assert.throws(()=>send(thief,'recruit',writer),{status:403});
+      if(scenario==='choose')send(thief,'recruit',sleepy);
+    }
+    time=64000;
+    assert.equal(g.state(sleepy).private.isAccomplice,true);
+    assert.equal(g.state(sleepy).private.extraHour,4);
+    const checkDisclosure=()=>{
+      assert.equal(g.state(sleepy).private.thiefName,'1');
+      for(const id of [-1,...g.state(-1).players.map(p=>p.id)]){
+        if(id!==sleepy)assert.ok(!JSON.stringify(g.state(id)).includes('"thiefName"'));
+      }
+    };
+    checkDisclosure();
+    send(-1,'startVote');
+    checkDisclosure();
+    time+=30000;
+    assert.deepEqual(g.state(-1).result.winners,[thief,sleepy]);
   }
 });
