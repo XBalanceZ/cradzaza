@@ -532,7 +532,7 @@ test('spy serves public catalog and artwork only',async()=>{
   for(const path of ['/spy-engine.mjs','/server.mjs','/output/imagegen/spyfall/layout.json'])await get(path,404);
 });
 
-for(const mode of ['party','choice'])test(mode+' private hands',async()=>{
+for(const mode of ['party','choice','ranks'])test(mode+' private hands',async()=>{
   const a=await api('create',{mode,name:'A'});
   const code=a.code;
   const b=await api('join',{code,name:'B'});
@@ -542,7 +542,7 @@ for(const mode of ['party','choice'])test(mode+' private hands',async()=>{
   await api('start',{...guest,version:b.version},400);
   let state=await api('start',{...host,version:b.version});
   await api('join',{code,name:'C'},400);
-  const count=mode==='party'?60:20;
+  const count={party:60,choice:20,ranks:52}[mode];
   const hands=[[],[]];
   for(let i=0;i<count;i++){
     const j=i%2;
@@ -590,7 +590,7 @@ test('landing page loads the game scripts and assets',async()=>{
     if(file.startsWith('games/'))runInNewContext(source,context);
     else new Function(source);
   }
-  for(const [key,count] of [['party',60],['choice',20]]){
+  for(const [key,count] of [['party',60],['choice',20],['ranks',52]]){
     const game=context.window.games[key];
     assert.equal(game.cards.length,count);
     assert.ok(game.rules && game.summary(game.cards).includes(String(count)));
@@ -1989,4 +1989,82 @@ test('sleepy second wake auto-joins the thief or limits the choice to awake peer
     time+=30000;
     assert.deepEqual(g.state(-1).result.winners,[thief,sleepy]);
   }
+});
+
+test('ไพ่สั่งวง · eight phones draw two complete decks, host can resize next round',async()=>{
+  const {default:game}=await import('./games/ranks.js');
+  for(const suit of ['♠','♥','♦','♣']){
+    assert.deepEqual(game.cards.filter(c=>c.suit===suit).map(c=>c.rank),'A 2 3 4 5 6 7 8 9 10 J Q K'.split(' '));
+  }
+  const {code,token}=await api('create',{mode:'ranks',display:true});
+  const host={code,token},phones=[];
+  for(let i=0;i<8;i++)phones.push({code,token:(await api('join',{code,name:'P'+i})).token});
+  const {version}=await api('state',host);
+  for(const deckCount of [0,-1,1.5,5,'2',null])await api('start',{...host,version,deckCount},400);
+  await api('start',{...phones[0],version,deckCount:2},400);
+  let s=await api('start',{...host,version,deckCount:2});
+  const counts=Array(52).fill(0);
+  for(let i=0;i<104;i++){
+    assert.equal(s.leftCount,104-i);
+    const card=await api('draw',{...phones[i%8],version:s.version});
+    counts[card.shown]++;
+    assert.equal((await api('state',host)).shown,card.shown);
+    s=await api('next',{...host,version:card.version});
+  }
+  assert.deepEqual(counts,Array(52).fill(2));
+  assert.equal(s.phase,'finished');
+  for(const deckCount of [4,3,1]){
+    s=await api('start',{...host,version:s.version,deckCount});
+    assert.equal(s.leftCount,52*deckCount);
+    s=await api('reset',{...host,version:s.version});
+  }
+});
+
+test('ranks screen draws for current player only, concurrent taps share one reveal',async()=>{
+  const {code,token}=await api('create',{mode:'ranks',display:true});
+  const host={code,token};
+  const a=await api('join',{code,name:'A'});
+  const b=await api('join',{code,name:'B'});
+  const first={code,token:a.token},second={code,token:b.token};
+  const {version}=await api('start',{...host,version:b.version});
+  await api('draw',{...second,version},403);
+  const reveal=await api('draw',{...host,version});
+  await api('draw',{...first,version},409);
+  await api('draw',{...host,version:reveal.version},403);
+  assert.equal(reveal.leftCount,51);
+  assert.deepEqual(reveal.hand,[]);
+  assert.deepEqual(reveal.history,[{name:'A',id:reveal.shown}]);
+  assert.deepEqual((await api('state',first)).hand,[reveal.shown]);
+  assert.equal((await api('state',second)).shown,null);
+  const next=await api('next',{...first,version:reveal.version});
+  const phone=await api('draw',{...second,version:next.version});
+  await api('draw',{...host,version:next.version},409);
+  assert.equal(phone.leftCount,50);
+  assert.equal((await api('state',host)).shown,phone.shown);
+});
+
+test('ranks holders follow latest draw per rank on display only and clear on leave/reset',async()=>{
+  const {default:game}=await import('./games/ranks.js');
+  const {code,token}=await api('create',{mode:'ranks',display:true});
+  const host={code,token};
+  const a=await api('join',{code,name:'A'});
+  const b=await api('join',{code,name:'B'});
+  let s=await api('start',{...host,version:b.version});
+  const expected={};
+  for(let i=0;i<52;i++){
+    s=await api('draw',{...host,version:s.version});
+    const {rank}=game.cards[s.shown];
+    if(['J','Q','K'].includes(rank))expected[rank]={name:i%2?'B':'A',id:s.shown};
+    assert.deepEqual(s.holders,expected);
+    if(i<51)s=await api('next',{...host,version:s.version});
+  }
+  assert.equal(Object.keys(expected).length,game.specialRanks.length);
+  assert.ok(!('holders' in await api('state',{code,token:a.token})));
+  const targetName=Object.values(expected)[0].name;
+  s=await api('removePlayer',{...host,targetName,version:s.version});
+  assert.ok(Object.values(s.holders).every(e=>e.name!==targetName));
+  s=await api('reset',{...host,version:s.version});
+  assert.ok(!s.holders);
+  s=await api('start',{...host,version:s.version});
+  assert.deepEqual(s.holders,{});
 });

@@ -24,6 +24,7 @@ const ambience=(()=>{
     undercover:{bpm:68,bars:[[38,57,62,65],[34,53,57,62],[43,55,58,62],[45,55,61,64]],
       pattern:[0,0,3,0,0,1,0,2],wave:'sine',decay:1.25}
   };
+  themes.ranks=themes.choice;
   let context,bus,timer,mode,active,custom,enabled=true,queued=false;
   const buttons=document.querySelectorAll('.mute');
   function unlock(){

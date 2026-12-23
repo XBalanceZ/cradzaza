@@ -24,6 +24,7 @@ function invitation(code,origin){
   return {url:url.href,rows:qr.modules.map(row=>row.map(Number).join(''))};
 }
 
+import ranks from './games/ranks.js';
 import party from './games/party.js';
 import choice from './games/choice.js';
 import spy from './games/spy.js';
@@ -34,7 +35,7 @@ import {createUndercoverEngine} from './undercover-engine.mjs';
 
 import {createMouseEngine} from './mouse-engine.mjs';
 import mouse from './games/mouse.js';
-const games={party,choice,spy,undercover,mouse};
+const games={party,choice,spy,undercover,mouse,ranks};
 const roomModes=new Set(Object.keys(games));
 const engines={mouse:createMouseEngine,spy:createSpyEngine,undercover:createUndercoverEngine};
 const assets=new Map();
@@ -220,6 +221,9 @@ function play(request,origin){
   if(action==='leave'){
     if(screen){rooms.delete(code);return {left:true}}
     if(i===r.turn)r.shown=null;
+    if(r.holders)for(const [rank,entry] of Object.entries(r.holders)){
+      if(entry.name===me.name)delete r.holders[rank];
+    }
     r.members.splice(i,1);
     if(!r.members.length && !r.screenToken) rooms.delete(code);
     else {
@@ -233,12 +237,18 @@ function play(request,origin){
   if(action==='reset'){
     requireThat(host,'เฉพาะจอกลาง',403);
     requireThat(version===r.version,'สถานะเปลี่ยนแล้ว กำลังอัปเดต',409);
+    delete r.holders;
     r.deck=[];r.extra=0;r.history=[];r.members.forEach(m=>m.hand=[]);r.shown=null;r.turn=0;r.phase='waiting';r.version++;
   }else if(!['create','join','state'].includes(action)){
     requireThat(version===r.version,'สถานะเปลี่ยนแล้ว กำลังอัปเดต',409);
     if(action==='start'){
       requireThat(host && r.phase!=='playing' && r.members.length>=(r.screenToken?1:2),'รอเจ้าของห้องและผู้เล่นให้พร้อม');
-      r.deck=Array.from({length:games[r.mode].cards.length},(_,id)=>id);
+      if(r.mode==='ranks'){
+        const {deckCount=1}=request;
+        requireThat(ranks.deckCounts.includes(deckCount),'เลือกจำนวนสำรับตั้งแต่ 1 ถึง 4');
+        r.deck=ranks.packIds(deckCount);
+        if(screen)r.holders={};
+      }else r.deck=Array.from({length:games[r.mode].cards.length},(_,id)=>id);
       // Large groups get at least one turn each, without repeats until the pack runs out.
       r.extra=r.screenToken?Math.max(0,r.members.length-r.deck.length):0;
       r.history=[];
@@ -247,12 +257,21 @@ function play(request,origin){
       r.turn=0;
       r.phase='playing';
     }else if(action==='draw'){
-      requireThat(r.phase==='playing' && r.shown==null && i===r.turn,'ยังไม่ถึงตาคุณ',403);
-      me.hand.push(r.deck.splice(randomInt(r.deck.length),1)[0]);
+      const canDraw=i===r.turn || (screen && r.mode==='ranks');
+      requireThat(r.phase==='playing' && r.shown==null && canDraw,'ยังไม่ถึงตาคุณ',403);
+      const owner=r.members[r.turn];
+      const id=r.deck.splice(randomInt(r.deck.length),1)[0];
+      owner.hand.push(id);
       refill(r);
-      if(r.screenToken)r.history.push({name:me.name,id:me.hand.at(-1)});
-      if(r.screenToken)r.shown=me.hand.at(-1);
-      else{
+      if(r.screenToken){
+        const entry={name:owner.name,id};
+        r.history.push(entry);
+        if(r.holders){
+          const {rank}=ranks.cards[id];
+          if(ranks.specialRanks.includes(rank))r.holders[rank]=entry;
+        }
+        r.shown=id;
+      }else{
         r.turn=(i+1)%r.members.length;
         if(!r.deck.length) r.phase='finished';
       }
@@ -269,6 +288,7 @@ function play(request,origin){
   return {code,token:issued,mode:r.mode,version:r.version,phase:r.phase,
     names:r.members.map(m=>m.name),you:i,turn:r.turn,leftCount:r.deck.length+(r.extra||0),hand:screen?[]:[...me.hand],
     ...(screen?{history:r.history}:{}),
+    ...(screen && r.holders?{holders:r.holders}:{}),
     ...(r.screenToken?{display:true,shown:screen||i===r.turn?r.shown??null:null,revealed:r.shown!=null}:{})};
 }
 

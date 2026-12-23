@@ -5,9 +5,15 @@ let deck=[],drawn=[],isFlipping=false,timers=[];
 const later=(f,ms)=>timers.push(setTimeout(f,ms));
 document.querySelectorAll('.back').forEach(b=>{const i=new Image();i.alt='';i.onerror=()=>i.remove();i.src=CARD_BACK_IMAGE;b.append(i)});
 for(let i=0;i<24;i++){const s=document.createElement('span');s.className='snow';s.textContent=i%4?'•':'❄';s.style.cssText=`left:${Math.random()*97}%;animation-duration:${8+Math.random()*9}s;animation-delay:-${Math.random()*15}s`;document.body.append(s)}
+for(const select of [$('localPacks'),$('roomPacks')]){
+  for(const count of games.ranks.deckCounts){
+    select.add(new Option(count+' สำรับ · '+count*games.ranks.cards.length+' ใบ',count));
+  }
+}
 let mode='party', pack=games.party.cards;
 document.querySelectorAll('[data-game]').forEach(btn=>btn.onclick=()=>{
   mode=btn.dataset.game;
+  $('localPacks').parentElement.hidden=mode!=='ranks';
   $('start').hidden=!games[mode].cards;
   $('screenHost').classList.toggle('main',!games[mode].cards);
   if(games[mode].cards)pack=games[mode].cards;
@@ -29,7 +35,7 @@ function shuffleCards(){
   ui();
   drawButton.textContent='กำลังสับไพ่…';
   const back=wrap.querySelector('.face .back');
-  animateShuffle(layer,back);
+  animateShuffle(layer,back,mode==='ranks');
   later(()=>{
     layer.remove();
     wrap.classList.remove('mixing');
@@ -37,26 +43,64 @@ function shuffleCards(){
     ui();
   },1850);
 }
-function animateShuffle(layer,back){
+const shuffleStyles=['riffle','fan','cascade','cut','spiral'];
+let shuffleIndex=Math.floor(Math.random()*shuffleStyles.length);
+function animateShuffle(layer,back,variety=false,duration=1850){
+  const style=variety?shuffleStyles[shuffleIndex++%shuffleStyles.length]:'riffle';
+  const quick=duration<1000;
+  const count=quick?8:14;
   const pose=(offset,x,y,size,angle,tilt=0)=>({
     offset, transform:`perspective(900px) translate(${x}%,${y}%) scale(${size}) rotateZ(${angle}deg) rotateY(${tilt}deg)`,
     easing:'cubic-bezier(.22,.72,.3,1)'
   });
-  for(let i=0;i<14;i++){
-    const card=back.cloneNode(true), side=i%2?1:-1, depth=1-i/13;
+  for(let i=0;i<count;i++){
+    const card=back.cloneNode(true), side=i%2?1:-1, depth=1-i/(count-1);
+    card.hidden=false;
+    const spread=1-2*depth;
+    const angle=spread*Math.PI;
+    const start=pose(0,0,0,1,0),end=pose(1,0,0,1,0);
+    const lift=.14+.14*(1-depth);
+    const land=.65+.16*(1-depth);
     const split=t=>pose(t,side*(25+depth*2),depth*4,.4,side*(8+depth*5),side*19);
-    const release=.31+i*.023;
+    const release=.31+(1-depth)*.299;
     layer.append(card);
-    card.animate([
-      pose(0,0,0,1,0),pose(.16,0,depth*3,.49,-5),
+    let frames;
+    switch(style){
+      case 'fan':
+        frames=[start,pose(lift,0,9,.55,0),
+          pose(.44,spread*31,spread*spread*12-9,.54,spread*48),
+          pose(.59,spread*31,spread*spread*12-9,.54,spread*48),
+          pose(land,0,4,.56,0),end];
+        break;
+      case 'cascade':
+        frames=[start,pose(lift,-26,13,.48,-14),
+          pose(.35+.25*(1-depth),0,-14,.48,2,-35),
+          pose(land,26,12,.48,14),pose(.84,0,0,.55,0),end];
+        break;
+      case 'cut':
+        frames=[start,pose(.2,0,0,.52,0),
+          pose(.38,side*27,-side*7,.5,side*12),
+          pose(.54,side*23,side*13,.5,-side*9),
+          pose(.72,0,side*2,.52,0),end];
+        break;
+      case 'spiral':
+        frames=[start,pose(lift,0,0,.42,0),
+          pose(.46,28*Math.cos(angle),21*Math.sin(angle),.38,spread*75),
+          pose(.61,-24*Math.sin(angle),18*Math.cos(angle),.38,spread*75+45),
+          pose(.8,0,0,.5,0),end];
+        break;
+      default:
+        frames=[start,pose(.16,0,depth*3,.49,-5),
       split(.30),split(release),
       pose(release+.07,side*10,-7+depth*3,.44,side*5,-side*18),
       pose(release+.15,0,depth*3,.48,0),
       pose(.78,0,depth*3,.48,0),
       pose(.88,0,0,1.015,0),pose(1,0,0,1,0)
-    ],{duration:1850,fill:'both'});
+        ];
+    }
+    card.animate(frames,{duration,fill:'both'});
   }
-  scatterStars(layer,1280);
+  if(!quick)scatterStars(layer,1280);
 }
 function scatterStars(layer,delay){
   for(let i=0;i<18;i++){
@@ -69,9 +113,29 @@ function scatterStars(layer,delay){
   }
 }
 function reset(){timers.forEach(clearTimeout);timers=[];isFlipping=false;deck=[...pack];for(let i=deck.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[deck[i],deck[j]]=[deck[j],deck[i]]}drawn=[];$('flip').classList.remove('up');$('wrap').className='wrap';ui();show('game');shuffleCards()}
+function renderRankFace(face,card){
+  const key=card?.rank ? card.rank+card.suit : '';
+  if((face.dataset.rankCard||'')===key)return;
+  face.querySelector('.rankPrint')?.remove();
+  face.classList.toggle('playingFace',!!key);
+  face.dataset.rankCard=key;
+  if(!key)return;
+  const print=document.createElement('span');
+  print.className='rankPrint'+(card.y?' redSuit':'');
+  print.innerHTML=games.ranks.faceArt(card);
+  const caption=document.createElement('span');
+  caption.className='rankCaption';
+  const title=document.createElement('b');
+  title.textContent=card.title;
+  caption.append(title,card.t);
+  print.append(caption);
+  print.setAttribute('role','img');
+  print.setAttribute('aria-label',games.ranks.kind(card)+' '+card.title+' '+card.t);
+  face.append(print);
+}
 function draw(){if(isFlipping)return;if(!deck.length){$('sum').textContent=games[mode].summary(drawn);return show('end')}
 isFlipping=true;const wait=$('flip').classList.contains('up')?660:0;$('flip').classList.remove('up');$('wrap').classList.remove('fx');ui();
-later(()=>{const c=deck.pop();drawn.push(c);$('wrap').className='wrap'+(c.y?'':' purple');$('kind').textContent=games[mode].kind(c);$('name').textContent=c.n;$('text').textContent=c.t;$('rule').textContent=games[mode].hint(c);$('flip').classList.add('up');ui();
+later(()=>{const c=deck.pop();drawn.push(c);renderRankFace($('kind').parentElement,c);$('wrap').className='wrap'+(c.y?'':' purple');$('kind').textContent=games[mode].kind(c);$('name').textContent=c.n;$('text').textContent=c.t;$('rule').textContent=games[mode].hint(c);$('flip').classList.add('up');ui();
 later(()=>{$('wrap').classList.add('fx');for(let i=0;i<16;i++){const s=document.createElement('span'),a=i/16*6.283;s.className='spark';s.textContent=i%2?'✦':'✨';s.style.cssText=`left:48%;top:48%;--x:${Math.cos(a)*60}cqw;--y:${Math.sin(a)*75}cqw`;$('wrap').append(s);later(()=>s.remove(),1200)}},350);
 later(()=>{isFlipping=false;ui()},1100)},wait)}
 function modal(h){$('dbody').innerHTML=h;$('dlg').showModal()}
@@ -107,6 +171,11 @@ let cutTimer;
 function enter(){if($('cut').hidden)return;clearTimeout(cutTimer);$('cut').hidden=true;$('cut').innerHTML='';reset()}
 $('start').onclick=()=>{
   window.scrollTo(0,0);
+  if(mode==='ranks'){
+    pack=games.ranks.packIds(Number($('localPacks').value)).map(id=>games.ranks.cards[id]);
+    ambience.setMode('local:ranks');
+    return reset();
+  }
   ambience.setMode('local:'+mode);const c=$('cut');c.innerHTML=`<div class="curtain l"></div><div class="curtain r"></div><div><div class="hero"><div class="back">🎄</div></div><p class="cap"><span style="animation-delay:.9s">คืนคริสต์มาสมาถึงแล้ว</span><span style="animation-delay:2.1s">${games[mode].intro}</span><span style="animation-delay:3.3s">เปิดไพ่!</span></p></div><small>แตะเพื่อข้าม</small>`;const i=new Image();i.alt='';i.src=CARD_BACK_IMAGE;c.querySelector('.back').append(i);$('home').hidden=true;c.hidden=false;c.focus();cutTimer=setTimeout(enter,4500)};
 $('cut').onclick=enter;$('cut').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();enter()}};$('again').onclick=reset;$('draw').onclick=$('wrap').onclick=draw;$('hist').onclick=$('hist2').onclick=history_;
 function leaveGame(){

@@ -71,7 +71,8 @@
     const back=card.querySelector('.back');
     const face=$('liveFace');
     const phase=s.revealed?'opening':start?'dealing':'passing';
-    const duration={opening:1150,dealing:1850,passing:600}[phase];
+    const ranks=s.mode==='ranks';
+    const duration={opening:1150,dealing:1850,passing:ranks?850:600}[phase];
     card.append(layer);
     card.classList.add(phase);
     const timer=setTimeout(()=>stopEffect(),duration);
@@ -82,7 +83,7 @@
       stopEffect=()=>{};
     };
     if(phase==='dealing'){
-      animateShuffle(layer,back);
+      animateShuffle(layer,back,ranks,duration);
     }else if(phase==='opening'){
       const copy=back.cloneNode(true);
       copy.hidden=false;
@@ -91,13 +92,37 @@
         {transform:'perspective(900px) scale(1.06) rotateY(-90deg)',opacity:0}],
         {duration:260,easing:'ease-in',fill:'forwards'});
       scatterStars(layer,330);
+    }else if(ranks){
+      animateShuffle(layer,back,true,duration);
     }else if(!face.hidden){
       const outgoing=face.cloneNode(true);
       outgoing.removeAttribute('id');
       outgoing.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'));
-      outgoing.className='outgoing '+(face.classList.contains('gold')?'gold':'');
+      outgoing.classList.add('outgoing');
       layer.append(outgoing);
     }
+  }
+  function renderRankHolders(s){
+    const panel=$('rankHolders'),list=$('holderList');
+    panel.hidden=s.mode!=='ranks'||s.you!==-1||s.phase!=='playing';
+    if(panel.hidden){list.replaceChildren();return}
+    const game=games.ranks;
+    const rows=game.specialRanks.map(rank=>{
+      const entry=s.holders?.[rank];
+      const card=entry?game.cards[entry.id]:game.cards.find(c=>c.rank===rank);
+      const row=document.createElement('li');
+      const badge=document.createElement('i');
+      badge.textContent=rank+(entry?card.suit:'');
+      if(entry && card.y)badge.className='redSuit';
+      const label=document.createElement('small');
+      label.textContent=card.title;
+      const name=document.createElement('b');
+      name.textContent=entry?.name??'ยังไม่มีผู้ถือ';
+      row.classList.toggle('vacant',!entry);
+      row.append(badge,label,name);
+      return row;
+    });
+    list.replaceChildren(...rows);
   }
   function renderDisplay(s,previous){
     screenEffect(s,previous);
@@ -109,8 +134,10 @@
     $('stageLive').hidden=!active;
     $('depart').textContent=screen?'ปิดห้อง':'ออกจากห้อง';
     $('pass').hidden=!active||(!screen&&!mine)||!s.revealed;
-    $('liveCard').disabled=!active||!mine||s.revealed;
+    const screenDraw=screen && s.mode==='ranks';
+    $('liveCard').disabled=!active||!(mine||screenDraw)||s.revealed;
     const card=active && s.shown!=null?games[s.mode].cards[s.shown]:null;
+    renderRankFace($('liveFace'),card);
     $('liveFace').hidden=!card;
     $('liveCard').querySelector('.back').hidden=!!card;
     $('liveKind').textContent=card?games[s.mode].kind(card):'';
@@ -121,6 +148,7 @@
     const name=s.names[s.turn];
     $('roomStatus').textContent=(mine?'ตาของคุณ · ':'ตาของ ')+name;
     $('cue').textContent=s.revealed?(screen?'เปิดไพ่แล้ว':mine?'ไพ่ของคุณกำลังแสดงบนจอกลาง':'ดูไพ่บนจอกลาง'):
+      screenDraw?'แตะไพ่ที่นี่หรือจั่วจากมือถือ':
       mine?'แตะไพ่เพื่อเปิดให้ทุกคนเห็นบนจอกลาง':'รอ '+name+' แตะไพ่บนมือถือ';
     $('liveFace').classList.toggle('gold',!!card?.y);
     $('pass').textContent=!s.leftCount?'จบรอบ':s.names.length===1?'ใบถัดไป →':'ส่งคิวให้ '+s.names[(s.turn+1)%s.names.length]+' →';
@@ -968,7 +996,7 @@
       $('switchGame').open=false;
       $('gameOptions').replaceChildren();
       if(s.you===-1){
-        for(const target of ['party','choice','spy','undercover','mouse']){
+        for(const target of Object.keys(games)){
           if(target===s.mode)continue;
           const source=document.querySelector('#home [data-game="'+target+'"]');
           const cover=source.querySelector('.art').cloneNode(true);
@@ -996,6 +1024,14 @@
     $('roomCode').textContent=s.code;
     updateCopyInvite();
     $('roomTitle').textContent=games[s.mode].title;
+    $('table').classList.toggle('rankTable',s.mode==='ranks' && s.phase==='playing');
+    renderRankHolders(s);
+    const showPacks=s.mode==='ranks' && s.phase!=='playing' && (s.display?s.you===-1:s.you===0);
+    $('roomPacks').parentElement.hidden=!showPacks;
+    if(showPacks){
+      if(!previous || previous.code!==s.code || previous.mode!==s.mode)$('roomPacks').value=$('localPacks').value;
+      $('packTip').hidden=s.names.length<=7;
+    }
     if(s.mode==='mouse')return renderMouse(s,previous);
     if(s.mode==='undercover')return renderUndercover(s);
     if(s.mode==='spy')return renderSpy(s);
@@ -1141,6 +1177,7 @@
     busy=action;
     try{
       const payload=session?{...session,musicRevision:roomMusicUI.revision,version:state?.version}:{mode,display,name:$('nickname').value,code:$('joinCode').value.trim().toUpperCase()};
+      if(action==='start' && state?.mode==='ranks')payload.deckCount=Number($('roomPacks').value);
       if(action==='state' && state)payload.since=state.version;
       if(!state || state.you===-1)payload.presence=true;
       if(state?.mode==='mouse'){

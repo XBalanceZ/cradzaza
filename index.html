@@ -38,7 +38,11 @@
                 <button data-game="mouse" aria-pressed="false">
                     <span class="art mouseArt" aria-hidden="true"></span>
                     <strong>Cheese Thief</strong>5 คนขึ้นไป · จอกลาง + มือถือ</button>
+                <button data-game="ranks" aria-pressed="false">
+                    <span class="art choice rankArt" aria-hidden="true"><i>A♠</i><i>K♥</i></span>
+                    <strong>ไพ่สั่งวง</strong>จั่วแล้วทำตามหน้าไพ่ · 52 ใบต่อสำรับ</button>
             </div>
+            <label class="packPicker" hidden>จำนวนสำรับ <select id="localPacks"></select></label>
             <button class="main" id="start">เล่นบนเครื่องเดียว　→</button>
             <button id="screenHost">จอกลาง iPad · สร้างห้องพร้อม QR</button>
         </section>
@@ -77,6 +81,10 @@
             </section>
             <p id="members"></p><strong id="roomStatus" aria-live="polite"></strong>
             <div id="stageLive" hidden>
+                <aside id="rankHolders" hidden aria-labelledby="holderTitle">
+                    <h2 id="holderTitle">ผู้ถือไพ่พิเศษ</h2>
+                    <ul id="holderList" aria-live="polite"></ul>
+                </aside>
                 <p id="cue"></p>
                 <button id="liveCard" aria-label="เปิดไพ่บนจอกลาง" disabled>
                     <span class="back"></span>
@@ -177,6 +185,7 @@
                 <h3 id="spyCount"></h3>
                 <p id="spyMembers" hidden aria-live="polite"></p>
             </div>
+            <label class="packPicker" hidden>จำนวนสำรับ <select id="roomPacks"></select><small id="packTip" hidden>เกิน 7 คน แนะนำ 2 สำรับ</small></label>
             <button id="begin" hidden class="main">เริ่มเกม</button>
             <div id="mine" hidden>
                 <div id="cover">
@@ -292,6 +301,7 @@
         <form method="dialog" style="text-align:right"><button>ปิด</button></form>
     </dialog>
     <script src="games/party.js"></script>
+    <script src="games/ranks.js"></script>
     <script src="games/choice.js"></script>
     <script src="games/spy.js"></script>
     <script src="games/mouse.js"></script>
