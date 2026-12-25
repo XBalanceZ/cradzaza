@@ -798,8 +798,8 @@
         name.append(make('small',' (คุณ)'));
       }
       const team=row.insertCell();
-      team.dataset.mouseRole=id===r.thief?'thief':id===r.accomplice?'accomplice':'villager';
-      team.textContent=id===r.thief?'หนูขโมย':id===r.accomplice?'ลูกสมุน':'หนูทั่วไป';
+      team.dataset.mouseRole=id===r.thief?'thief':r.accomplices.includes(id)?'accomplice':'villager';
+      team.textContent=id===r.thief?'หนูขโมย':r.accomplices.includes(id)?'ลูกสมุน':'หนูทั่วไป';
       if(voted){
         const count=row.insertCell();
         count.textContent=r.counts[id];
@@ -826,28 +826,41 @@
     }
     if($('mousePeek').disabled)$('mousePeekLabel').textContent=s.phase==='waiting'?'รอแจกการ์ด':'หลับตา';
     if(personal){
-      const role=personal.isAccomplice?'accomplice':personal.extraHour?'sleepy':personal.isReader?'letter':personal.isThief?'thief':'villager';
-      const label={sleepy:'หนูขี้เซา',accomplice:personal.extraHour?'ลูกสมุน (หนูขี้เซา)':personal.isReader?'ลูกสมุน (จดหมายปริศนา)':'หนูลูกสมุน',letter:'หนูจดหมายปริศนา',thief:'หนูขโมย',villager:'หนูทั่วไป'};
+      const role=personal.isAccomplice?'accomplice':personal.extraHour?'sleepy':personal.isReader?'letter':personal.isGuard?'guard':personal.isThief?'thief':'villager';
+      const label={sleepy:'หนูขี้เซา',accomplice:personal.extraHour?'ลูกสมุน (หนูขี้เซา)':personal.isGuard?'ลูกสมุน (หนูยาม)':personal.isReader?'ลูกสมุน (จดหมายปริศนา)':'หนูลูกสมุน',letter:'หนูจดหมายปริศนา',thief:'หนูขโมย',guard:'หนูยาม',villager:'หนูทั่วไป'};
       $('mousePortrait').src='output/imagegen/mouse/'+role+'.webp';
       const roleName=document.createElement('span');
       roleName.dataset.mouseRole=role;
       roleName.textContent=label[role];
       const hours=personal.extraHour?[personal.hour,personal.extraHour].sort((a,b)=>a-b):[personal.hour];
       $('mouseRole').replaceChildren(roleName,document.createElement('br'),'เวลาตื่น · ตี '+hours.join(' และตี '));
-      $('mouseTeam').textContent=personal.recruited?'ลูกสมุนของคุณคือ '+others.find(p=>p.id===personal.recruited).name:
+      $('mouseTeam').textContent=personal.recruitedIds?.length?'ลูกสมุนของคุณคือ '+others.filter(p=>personal.recruitedIds.includes(p.id)).map(p=>p.name).join(' · '):
         personal.thiefName?'หนูขโมยคือ '+personal.thiefName:
         personal.isAccomplice?'เปิดการ์ดตอนเช้าเพื่อดูชื่อหนูขโมย':'';
       $('mouseTake').hidden=!personal.canTake;
       const recruits=personal.canRecruit?others.filter(p=>personal.recruitIds.includes(p.id)):[];
-      renderMouseChoices($('mouseRecruit'),'เลือกลูกสมุน 1 คน',recruits,player=>{
+      renderMouseChoices($('mouseRecruit'),'เลือกลูกสมุน · เลือกแล้ว '+(personal.recruitedIds?.length ?? 0)+'/'+personal.accompliceLimit,recruits,player=>{
         if(confirm('เลือก '+player.name+' เป็นลูกสมุน? ยืนยันแล้วเปลี่ยนไม่ได้')){
           send('recruit',false,{targetId:player.id});
         }
       });
-      renderMouseChoices($('mouseInspect'),'ตื่นคนเดียว · ดูเวลาเพื่อน 1 คน',personal.canInspect?others:[],
+      if(personal.isGuard){
+        const choose=s.stage==='preview' && personal.watchedName===null;
+        renderMouseChoices($('mouseInspect'),'เลือกเพื่อนที่จะเฝ้า 1 คน',choose?others:[],player=>{
+          if(confirm('เฝ้า '+player.name+' คืนนี้? ยืนยันแล้วเปลี่ยนไม่ได้'))send('watch',false,{targetId:player.id});
+        });
+      }else renderMouseChoices($('mouseInspect'),'ตื่นคนเดียว · ดูเวลาเพื่อน 1 คน',personal.canInspect?others:[],
         player=>send('inspectHour',false,{targetId:player.id}));
       const info=personal.inspection;
       $('mouseInsight').textContent=info?others.find(p=>p.id===info.id).name+' · ตี '+info.hour:'';
+      if(personal.isGuard){
+        let clue=personal.watchedName?'คืนนี้เฝ้า '+personal.watchedName:'คืนนี้ไม่ได้เลือกคนเฝ้า';
+        if('sharedWake' in personal){
+          const outcome=personal.sharedWake===null?'ไม่มีข้อมูลการตื่น':personal.sharedWake?'ตื่นพร้อมคนอื่น':'ตื่นคนเดียว';
+          clue=personal.watchedName+' · '+outcome;
+        }
+        $('mouseInsight').textContent=clue;
+      }
       const morning=s.stage==='morning'||s.stage==='vote';
       $('mouseLetter').textContent=!personal.isReader?'':personal.letter?
         '✉ หนูขโมยอยู่ใน 3 คนนี้\n'+personal.letter.map(name=>'• '+name).join('\n'):
@@ -881,6 +894,45 @@
     }
     decision.hidden=!decision.childElementCount;
   }
+  function updateMouseCounts(s, changed) {
+    const size=s.players.length;
+    let available=Math.max(0,size-1);
+    const ids=['mouseReaders','mouseSleepers','mouseGuards'];
+    if(changed)ids.unshift(...ids.splice(ids.indexOf(changed),1));
+    for(const id of ids){
+      const select=$(id);
+      const automatic=select.dataset.manual!=='true' || select.dataset.room!==s.code;
+      if(select.dataset.room!==s.code)delete select.dataset.manual;
+      select.dataset.room=s.code;
+      const defaultCount=Number(id==='mouseReaders' && size>=5 || id==='mouseSleepers' && size>=7);
+      const wanted=automatic?defaultCount:Number(select.value);
+      const max=Math.max(0,size-1);
+      if(select.options.length!==max+1){
+        select.replaceChildren();
+        for(let i=0;i<=max;i++)select.add(new Option(i+' คน',i));
+      }
+      const count=Math.min(available,wanted);
+      if(changed && count<wanted)select.dataset.manual='true';
+      select.value=count;
+      available-=count;
+      select.onchange=()=>{
+        select.dataset.manual='true';
+        updateMouseCounts(state,id);
+      };
+    }
+    const limit=$('mouseAccomplices');
+    const max=Math.max(0,size-1);
+    if(limit.options.length!==max+1 || limit.dataset.room!==s.code){
+      const wanted=limit.dataset.room===s.code && limit.dataset.manual==='true'?Number(limit.value):1;
+      if(limit.dataset.room!==s.code)delete limit.dataset.manual;
+      limit.dataset.room=s.code;
+      limit.replaceChildren();
+      for(let i=0;i<=max;i++)limit.add(new Option(i+' คน',i));
+      limit.value=Math.min(wanted,max);
+      limit.onchange=()=>{limit.dataset.manual='true'};
+    }
+    $('mouseRoleCounts').textContent='หนูขโมย 1 คน · หนูทั่วไป '+available+' คน';
+  }
   function renderMouse(s,previous){
     const host=s.you===-1, waiting=s.phase==='waiting', night=s.stage==='night';
     const table=$('table');
@@ -904,7 +956,7 @@
     $('invite').hidden=!host;
     if(previous?.stage!==s.stage&&(waiting||s.result||s.stage==='vote'))clearMouse();
     $('mouseSettings').hidden=!host||!waiting;
-    $('mouseWithLetter').disabled=s.players.length<5;
+    if(host && waiting) updateMouseCounts(s);
     if(host&&!$('mouseSeconds').options.length){
       for(const seconds of games.mouse.durations){
         $('mouseSeconds').add(new Option(seconds+' วินาที',seconds));
@@ -1185,7 +1237,10 @@
         if(action==='start'){
           payload.hourSeconds=Number($('mouseSeconds').value);
           payload.voteSeconds=Number($('mouseVoteSeconds').value);
-          payload.withLetter=$('mouseWithLetter').checked;
+          payload.guardCount=Number($('mouseGuards').value);
+          payload.readerCount=Number($('mouseReaders').value);
+          payload.accompliceLimit=Number($('mouseAccomplices').value);
+          payload.sleepyCount=Number($('mouseSleepers').value);
         }
       }
       if(state?.mode==='undercover')Object.assign(payload,{roundId:state.roundId,voteId:state.voteId});

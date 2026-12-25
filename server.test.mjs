@@ -1633,7 +1633,7 @@ test('mouse host selects a validated duration for all six wake windows',async()=
 test('game artwork uses cacheable WebP while room responses stay private',async()=>{
   const paths=[
     'card-back',
-    ...['cover','card-back','cheese','cheese-gone','thief','letter','villager','accomplice','sleepy'].map(id=>'output/imagegen/mouse/'+id),
+    ...['cover','card-back','cheese','cheese-gone','thief','letter','villager','accomplice','sleepy','guard'].map(id=>'output/imagegen/mouse/'+id),
     ...['cover','card-back','civilian','undercover','mr-white'].map(id=>'output/imagegen/undercover/'+id),
     ...['spy','card-back',...spy.locations.flatMap(l=>l.jobs.map(j=>j.id))].map(id=>'output/imagegen/spyfall/cropped/'+id)
   ];
@@ -2067,4 +2067,98 @@ test('ranks holders follow latest draw per rank on display only and clear on lea
   assert.ok(!s.holders);
   s=await api('start',{...host,version:s.version});
   assert.deepEqual(s.holders,{});
+});
+
+test('mouse custom role counts reserve one thief and deliver each reader a private clue',async()=>{
+  const {createMouseEngine}=await import('./mouse-engine.mjs');
+  let time=0;
+  const game=createMouseEngine({now:()=>time,pick:()=>0});
+  const players=Array.from({length:5},(_,i)=>game.join(String(i)));
+  const send=(action,fields={})=>{
+    const {version,roundId}=game.state(-1);
+    game.command(-1,{action,version,roundId,...fields});
+  };
+  for(const readerCount of [-1,1.5,3]){
+    assert.throws(()=>send('start',{readerCount,sleepyCount:2}),{status:400});
+  }
+  send('start',{readerCount:2,sleepyCount:2});
+  const roles=players.map(id=>game.state(id).private);
+  assert.equal(roles.filter(role=>role.isReader).length,2);
+  assert.equal(roles.filter(role=>role.extraHour).length,2);
+  assert.equal(roles.filter(role=>role.isThief).length,1);
+  send('startNight');
+  time=70000;
+  for(const id of players){
+    const role=game.state(id).private;
+    if(role.isReader){
+      assert.equal(role.letter.length,3);
+      assert.ok(!role.letter.includes(String(players.indexOf(id))));
+    }else assert.equal(role.letter,null);
+  }
+  assert.equal(game.state(-1).private,undefined);
+});
+
+test('mouse thief manually confirms each accomplice within the configured limit',async()=>{
+  const {createMouseEngine}=await import('./mouse-engine.mjs');
+  for(const limit of [0,1,2]){
+    let time=0;
+    const game=createMouseEngine({now:()=>time,pick:()=>0});
+    const [reader,thief,a,b,c]=['R','T','A','B','C'].map(name=>game.join(name));
+    const send=(actor,action,fields={})=>{
+      const {version,roundId}=game.state(actor);
+      game.command(actor,{action,version,roundId,...fields});
+    };
+    assert.throws(()=>send(-1,'start',{accompliceLimit:5}),{status:400});
+    send(-1,'start',{accompliceLimit:limit});
+    send(-1,'startNight');
+    time=4000;
+    send(thief,'takeCheese');
+    const chosen=[a,b].slice(0,limit);
+    for(const id of chosen){
+      send(thief,'recruit',{targetId:id});
+      assert.throws(()=>send(thief,'recruit',{targetId:id}));
+      assert.equal(game.state(id).private.isAccomplice,true);
+    }
+    assert.throws(()=>send(thief,'recruit',{targetId:c}));
+    assert.equal(game.state(c).private.recruitedIds,undefined);
+    time=70000;
+    assert.deepEqual(game.state(thief).private.recruitedIds,chosen);
+    for(const id of chosen)assert.equal(game.state(id).private.thiefName,'T');
+    if(limit===2)assert.equal(game.state(reader).private.letter,null);
+    send(-1,'startVote');
+    time+=60000;
+    assert.deepEqual(game.state(-1).result.winners,[thief,...chosen]);
+  }
+});
+
+test('guard selects once before night and privately learns about either wake at dawn',async()=>{
+  const {createMouseEngine}=await import('./mouse-engine.mjs');
+  for(const shared of [false,true]){
+    let time=0;
+    // Sleepy wakes at 2 and 1. Only the guard can share the second wake.
+    const rolls=[4,1,shared?0:2,3,5];
+    const g=createMouseEngine({now:()=>time,pick:n=>n===6&&rolls.length?rolls.shift():0});
+    const [thief,sleepy,guard,other]=Array.from({length:5},(_,i)=>g.join(String(i)));
+    const send=(actor,action,fields={})=>{
+      const {version,roundId}=g.state(actor);
+      g.command(actor,{action,version,roundId,...fields});
+    };
+    const counts={readerCount:0,sleepyCount:1,guardCount:1};
+    assert.throws(()=>send(-1,'start',{...counts,guardCount:4}),{status:400});
+    send(-1,'start',counts);
+    assert.equal(g.state(guard).private.isGuard,true);
+    assert.throws(()=>send(other,'watch',{targetId:sleepy}),{status:403});
+    assert.throws(()=>send(guard,'watch',{targetId:guard}),{status:400});
+    send(guard,'watch',{targetId:sleepy});
+    assert.throws(()=>send(guard,'watch',{targetId:other}),{status:403});
+    send(-1,'startNight');
+    time=4000;
+    assert.equal(g.state(guard).private.sharedWake,undefined);
+    time=70000;
+    assert.equal(g.state(guard).private.sharedWake,shared);
+    for(const id of [-1,thief,sleepy,other]){
+      assert.equal(g.state(id).private?.sharedWake,undefined);
+      assert.equal(g.state(id).private?.watchedName,undefined);
+    }
+  }
 });
