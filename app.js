@@ -11,15 +11,69 @@ for(const select of [$('localPacks'),$('roomPacks')]){
   }
 }
 let mode='party', pack=games.party.cards;
-document.querySelectorAll('[data-game]').forEach(btn=>btn.onclick=()=>{
+const gamesRow=document.querySelector('#home .games');
+const baseGameButtons=[...gamesRow.querySelectorAll('[data-game]')];
+let loopSetWidth=0,looping=false,clickTimer;
+function selectGame(btn,smooth=true){
   mode=btn.dataset.game;
-  $('localPacks').parentElement.hidden=mode!=='ranks';
+  $('localPacks').parentElement.hidden=true;
   $('start').hidden=!games[mode].cards;
   $('screenHost').classList.toggle('main',!games[mode].cards);
   if(games[mode].cards)pack=games[mode].cards;
   $('title').textContent=btn.querySelector('strong').textContent;
-  document.querySelectorAll('[data-game]').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));
-});
+  gamesRow.querySelectorAll('[data-game]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.game===mode)));
+  if(!smooth)return;
+  if(!loopSetWidth)measureLoop();
+  let target=btn;
+  if(loopSetWidth>0){
+    const idx=[...gamesRow.children].indexOf(btn);
+    const n=baseGameButtons.length;
+    if(idx<n){
+      looping=true;
+      gamesRow.scrollLeft+=loopSetWidth;
+      target=baseGameButtons[idx];
+    }else if(idx>=n*2){
+      looping=true;
+      gamesRow.scrollLeft-=loopSetWidth;
+      target=baseGameButtons[idx-n*2];
+    }
+  }
+  clearTimeout(clickTimer);
+  looping=true;
+  const center=target.offsetLeft-(gamesRow.clientWidth-target.offsetWidth)/2;
+  gamesRow.scrollTo({left:center,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+  clickTimer=setTimeout(()=>{looping=false},420);
+}
+const makeClone=btn=>{
+  const copy=btn.cloneNode(true);
+  copy.dataset.clone='true';
+  copy.tabIndex=-1;
+  return copy;
+};
+gamesRow.prepend(...baseGameButtons.map(makeClone));
+gamesRow.append(...baseGameButtons.map(makeClone));
+gamesRow.querySelectorAll('[data-game]').forEach(btn=>btn.onclick=()=>selectGame(btn,true));
+function measureLoop(){
+  const first=baseGameButtons[0], after=gamesRow.children[baseGameButtons.length*2];
+  loopSetWidth=first&&after?after.getBoundingClientRect().left-first.getBoundingClientRect().left:0;
+}
+function centerLoop(){
+  measureLoop();
+  if(loopSetWidth>0)gamesRow.scrollLeft=loopSetWidth;
+}
+gamesRow.addEventListener('scroll',()=>{
+  if(looping)return;
+  if(!loopSetWidth)measureLoop();
+  if(!loopSetWidth)return;
+  const x=gamesRow.scrollLeft;
+  if(x<loopSetWidth*0.25 || x>loopSetWidth*1.75){
+    looping=true;
+    gamesRow.scrollLeft=x<loopSetWidth*0.25?x+loopSetWidth:x-loopSetWidth;
+    requestAnimationFrame(()=>{looping=false});
+  }
+},{passive:true});
+addEventListener('resize',measureLoop);
+requestAnimationFrame(centerLoop);
 function show(id){window.scrollTo(0,0);['home','game','end'].forEach(x=>$(x).hidden=x!==id)}
 function ui(){$('count').textContent=`เหลือ ${deck.length} / ${pack.length} ใบ`;$('draw').disabled=isFlipping;$('draw').textContent=!deck.length?'ดูสรุปผล':drawn.length?'จั่วใบต่อไป':'จั่วใบแรก'}
 function shuffleCards(){

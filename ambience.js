@@ -130,9 +130,16 @@ const ambience=(()=>{
     refresh();
   }
   addEventListener('pagehide',()=>setMode(null));
-  return {unlock,setMode,queuePlaying(value){
-    if(queued===value)return;
-    queued=value;
-    refresh();
-  }};
+  return {unlock,setMode,
+    get enabled(){return enabled},
+    setEnabled(value){
+      if(enabled===!!value)return;
+      enabled=!!value;
+      refresh();
+    },
+    queuePlaying(value){
+      if(queued===value)return;
+      queued=value;
+      refresh();
+    }};
 })();

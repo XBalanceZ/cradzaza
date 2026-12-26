@@ -38,6 +38,91 @@ import mouse from './games/mouse.js';
 const games={party,choice,spy,undercover,mouse,ranks};
 const roomModes=new Set(Object.keys(games));
 const engines={mouse:createMouseEngine,spy:createSpyEngine,undercover:createUndercoverEngine};
+const controllerEngineActions=new Set(['start','reset','spyStartTimer','spyCancel','startClues','startVote','startNight','clueDone']);
+function defaultSettings(mode){
+  switch(mode){
+    case 'ranks': return {deckCount:1};
+    case 'spy': return {durationMinutes:8,voteMinutes:0.5};
+    case 'undercover': return {withWhite:false,clueSeconds:undercover.clueSeconds,voteSeconds:undercover.voteSeconds};
+    case 'mouse': return {hourSeconds:mouse.durations[0],voteSeconds:mouse.defaultVoteSeconds,readerCount:null,sleepyCount:null,guardCount:0,accompliceLimit:1};
+    default: return {};
+  }
+}
+function sanitizeSettings(mode,current,patch={}){
+  const next={...current};
+  if(mode==='ranks'){
+    if(patch.deckCount!==undefined){
+      requireThat(ranks.deckCounts.includes(patch.deckCount),'เลือกจำนวนสำรับตั้งแต่ 1 ถึง 4');
+      next.deckCount=patch.deckCount;
+    }
+  }else if(mode==='spy'){
+    if(patch.durationMinutes!==undefined){
+      requireThat(Number.isFinite(patch.durationMinutes) && patch.durationMinutes>=0.5 && patch.durationMinutes<=60,'เวลาถามตอบไม่ถูกต้อง');
+      next.durationMinutes=patch.durationMinutes;
+    }
+    if(patch.voteMinutes!==undefined){
+      requireThat(Number.isFinite(patch.voteMinutes) && patch.voteMinutes>=0.1 && patch.voteMinutes<=10,'เวลาโหวตรวมไม่ถูกต้อง');
+      next.voteMinutes=patch.voteMinutes;
+    }
+  }else if(mode==='undercover'){
+    if(patch.withWhite!==undefined){
+      requireThat(typeof patch.withWhite==='boolean','ตัวเลือก Mr. White ไม่ถูกต้อง');
+      next.withWhite=patch.withWhite;
+    }
+    if(patch.clueSeconds!==undefined){
+      requireThat(Number.isInteger(patch.clueSeconds) && patch.clueSeconds>=1 && patch.clueSeconds<=300,'เวลาใบ้ไม่ถูกต้อง');
+      next.clueSeconds=patch.clueSeconds;
+    }
+    if(patch.voteSeconds!==undefined){
+      requireThat(Number.isInteger(patch.voteSeconds) && patch.voteSeconds>=1 && patch.voteSeconds<=300,'เวลาโหวตไม่ถูกต้อง');
+      next.voteSeconds=patch.voteSeconds;
+    }
+  }else if(mode==='mouse'){
+    if(patch.hourSeconds!==undefined){
+      requireThat(mouse.durations.includes(patch.hourSeconds),'เวลาแต่ละช่วงไม่ถูกต้อง');
+      next.hourSeconds=patch.hourSeconds;
+    }
+    if(patch.voteSeconds!==undefined){
+      requireThat(mouse.voteDurations.includes(patch.voteSeconds),'เวลาโหวตไม่ถูกต้อง');
+      next.voteSeconds=patch.voteSeconds;
+    }
+    for(const key of ['readerCount','sleepyCount']){
+      if(patch[key]!==undefined){
+        requireThat(patch[key]===null || (Number.isInteger(patch[key]) && patch[key]>=0 && patch[key]<=50),'จำนวนบทบาทไม่ถูกต้อง');
+        next[key]=patch[key];
+      }
+    }
+    for(const key of ['guardCount','accompliceLimit']){
+      if(patch[key]!==undefined){
+        requireThat(Number.isInteger(patch[key]) && patch[key]>=0 && patch[key]<=50,'จำนวนบทบาทไม่ถูกต้อง');
+        next[key]=patch[key];
+      }
+    }
+  }
+  return next;
+}
+function syncController(r){
+  if(!r.screenToken)return;
+  if(r.controllerToken && r.members.some(m=>m.token===r.controllerToken))return;
+  const next=r.controllerAuto && r.members.length ? r.members[0].token : null;
+  if(next!==r.controllerToken){
+    r.controllerToken=next;
+    r.settingsRevision=(r.settingsRevision??0)+1;
+  }
+}
+function controllerName(r){
+  if(!r.screenToken || !r.controllerToken)return null;
+  return r.members.find(m=>m.token===r.controllerToken)?.name ?? null;
+}
+function mergeStartRequest(r,request){
+  const merged={...request};
+  if(r.settings){
+    for(const [k,v] of Object.entries(r.settings)){
+      if(!Object.hasOwn(merged,k) && v!==null)merged[k]=v;
+    }
+  }
+  return merged;
+}
 const assets=new Map();
 const spyImages=spy.locations.flatMap(location=>location.jobs.map(job=>job.id));
 const images=[
@@ -112,7 +197,13 @@ function play(request,origin){
       do code=randomBytes(4).toString('hex').toUpperCase();while(rooms.has(code));
       r=engines[mode] ? {mode,members:[],engine:engines[mode]({code})}
         : {mode,phase:'waiting',members:[],turn:0,version:0,deck:[],history:[]};
-      if(makeScreen)r.music={revision:0,tracks:[]};
+      if(makeScreen){
+        r.music={revision:0,tracks:[],playing:false,ambienceEnabled:true};
+        r.controllerToken=null;
+        r.controllerAuto=true;
+        r.settings=defaultSettings(mode);
+        r.settingsRevision=0;
+      }
       rooms.set(code,r);
     }else{
       requireThat(r && (r.screenToken || r.phase==='waiting'),'ไม่พบห้องหรือเกมเริ่มแล้ว');
@@ -130,14 +221,17 @@ function play(request,origin){
         refill(r);
       }
     }
+    syncController(r);
     if(!r.engine)r.version++;
   }
   const i=r?.members.findIndex(m=>m.token===token)??-1;
   const screen=!!r?.screenToken && token===r.screenToken;
+  const isController=!!r?.screenToken && !screen && i>=0 && token===r.controllerToken;
+  const canControl=screen || isController;
   const host=r?.screenToken?screen:i===0;
   requireThat(screen||i>=0,'ห้องหมดอายุหรือไม่มีสิทธิ์เข้าห้อง',403);
   if(!screen)r.members[i].seen=Date.now();
-  if(['addTrack','skipTrack','previousTrack'].includes(action)){
+  if(['addTrack','skipTrack','previousTrack','setMusicPlayback','setAmbience'].includes(action)){
     requireThat(r.music,'ใช้ได้เฉพาะห้องจอกลาง',403);
     const music=r.music;
     if(action==='addTrack'){
@@ -145,8 +239,16 @@ function play(request,origin){
       requireThat(audio,'วางลิงก์ YouTube หรือ HTTPS ของไฟล์เสียงโดยตรง');
       requireThat(music.tracks.length<50,'คิวเต็มแล้ว');
       music.tracks.push({key:music.revision+1,...audio,by:screen?'จอกลาง':r.members[i].name});
+    }else if(action==='setMusicPlayback'){
+      requireThat(canControl,'เฉพาะจอกลางหรือผู้คุมจอกลาง',403);
+      requireThat(typeof request.playing==='boolean','สถานะเพลงไม่ถูกต้อง');
+      music.playing=request.playing && music.tracks.length>0;
+    }else if(action==='setAmbience'){
+      requireThat(canControl,'เฉพาะจอกลางหรือผู้คุมจอกลาง',403);
+      requireThat(typeof request.enabled==='boolean','สถานะเพลงบรรยากาศไม่ถูกต้อง');
+      music.ambienceEnabled=request.enabled;
     }else{
-      requireThat(screen,'เฉพาะจอกลาง',403);
+      requireThat(canControl,'เฉพาะจอกลางหรือผู้คุมจอกลาง',403);
       const previous=r.previousTracks??=[];
       if(action==='previousTrack'){
         requireThat(request.musicRevision===music.revision,'เพลงเปลี่ยนแล้ว',409);
@@ -157,31 +259,61 @@ function play(request,origin){
         requireThat(music.tracks.length && music.tracks[0].key===request.key,'เพลงเปลี่ยนแล้ว',409);
         previous.push(music.tracks.shift());
         if(previous.length>50)previous.shift();
+        if(!music.tracks.length)music.playing=false;
       }
       music.canGoBack=previous.length>0;
     }
     music.revision++;
     return {music};
   }
-  if(action==='removePlayer'){
+  if(action==='setController'){
     requireThat(screen,'เฉพาะจอกลาง',403);
+    const current=r.engine?r.engine.state(-1):r;
+    requireThat(version===current.version,'สถานะห้องเปลี่ยนแล้ว เลือกผู้เล่นอีกครั้ง',409);
+    if(request.targetName===null){
+      r.controllerToken=null;
+      r.controllerAuto=false;
+    }else{
+      const target=r.members.find(member=>member.name===request.targetName);
+      requireThat(target,'ไม่พบผู้เล่น');
+      r.controllerToken=target.token;
+      r.controllerAuto=true;
+    }
+    r.settingsRevision=(r.settingsRevision??0)+1;
+    return play({action:'state',code,token},origin);
+  }
+  if(action==='updateSettings'){
+    requireThat(r.screenToken && canControl,'เฉพาะจอกลางหรือผู้คุมจอกลาง',403);
+    const phase=r.engine?r.engine.state(-1).phase:r.phase;
+    requireThat(phase!=='playing','ปรับตั้งค่าได้เฉพาะตอนยังไม่เริ่มรอบ',400);
+    r.settings=sanitizeSettings(r.mode,r.settings,request.settings);
+    r.settingsRevision=(r.settingsRevision??0)+1;
+    return {settings:{...r.settings},settingsRevision:r.settingsRevision};
+  }
+  if(action==='removePlayer'){
+    requireThat(canControl,'เฉพาะจอกลางหรือผู้คุมจอกลาง',403);
     const current=r.engine?r.engine.state(-1):r;
     requireThat(version===current.version,'สถานะห้องเปลี่ยนแล้ว เลือกผู้เล่นอีกครั้ง',409);
     const target=r.members.find(member=>member.name===request.targetName);
     requireThat(target,'ไม่พบผู้เล่น');
+    if(!screen)requireThat(target.token!==token,'ใช้ออกจากห้องแทนการนำตัวเองออก',400);
     if(r.engine){
       r.engine.leave(target.id,true);
       r.members.splice(r.members.indexOf(target),1);
+      syncController(r);
     }else play({action:'leave',code,token:target.token},origin);
     return play({action:'state',code,token},origin);
   }
   if(action==='switchGame'){
-    requireThat(screen,'เฉพาะจอกลาง',403);
+    requireThat(canControl,'เฉพาะจอกลางหรือผู้คุมจอกลาง',403);
     const current=r.engine?r.engine.state(-1):r;
     requireThat(version===current.version,'สถานะห้องเปลี่ยนแล้ว',409);
     requireThat(typeof mode==='string' && roomModes.has(mode) && mode!==r.mode,'เลือกเกมอื่น');
     // Keep versions increasing so commands from the previous game stay invalid.
-    const next={mode,music:r.music,previousTracks:r.previousTracks,screenToken:r.screenToken,members:[],active:Date.now()};
+    const next={mode,music:r.music,previousTracks:r.previousTracks,screenToken:r.screenToken,
+      controllerToken:r.controllerToken,controllerAuto:r.controllerAuto,
+      settings:defaultSettings(mode),settingsRevision:(r.settingsRevision??0)+1,
+      members:[],active:Date.now()};
     if(engines[mode])next.engine=engines[mode]({code,initialVersion:version+1});
     else Object.assign(next,{version:version+1,phase:'waiting',turn:0,deck:[],history:[]});
     next.members=r.members.map(({name,token})=>next.engine?
@@ -189,9 +321,16 @@ function play(request,origin){
     rooms.set(code,next);
     return play({action:'state',code,token},origin);
   }
-  const since=action==='state' && request.musicRevision===r.music?.revision ? request.since : undefined;
+  const settingsMatch=request.settingsRevision===undefined || request.settingsRevision===r.settingsRevision;
+  const since=action==='state' && request.musicRevision===r.music?.revision && settingsMatch ? request.since : undefined;
   const me=r.members[i];
   r.active=Date.now();
+  const controlMeta=r.screenToken?{
+    isController,
+    controllerName:controllerName(r),
+    settingsRevision:r.settingsRevision,
+    ...(canControl?{settings:{...r.settings}}:{})
+  }:{};
   if(r.engine){
     // Resolve identity only from the authenticated room, never from request.you.
     const actor=screen?-1:me.id;
@@ -205,14 +344,21 @@ function play(request,origin){
       else {
         r.engine.leave(actor);
         r.members.splice(i,1);
+        syncController(r);
       }
       return {left:true};
     }
     if(action==='reset'){
-      requireThat(screen,'เฉพาะจอกลาง',403);
-      r.engine.command(actor,{...request,action:r.mode==='spy'?'spyCancel':'reset'});
-    }else if(!['create','join','state'].includes(action))r.engine.command(actor,request);
-    return {...r.engine.state(actor,since),token:issued};
+      requireThat(canControl,'เฉพาะจอกลางหรือผู้คุมจอกลาง',403);
+      r.engine.command(-1,{...request,action:r.mode==='spy'?'spyCancel':'reset'});
+    }else if(!['create','join','state'].includes(action)){
+      const commandActor=canControl && controllerEngineActions.has(action) ? -1 : actor;
+      const commandReq=action==='start' && canControl ? mergeStartRequest(r,request) : request;
+      r.engine.command(commandActor,commandReq);
+    }
+    const snapshot=r.engine.state(actor,since);
+    if(snapshot.unchanged)return {...snapshot,isController};
+    return {...snapshot,...controlMeta,token:issued};
   }
   if(action==='invite'){
     requireThat(host && (screen || r.phase==='waiting'),'เฉพาะเจ้าของห้องที่เปิดรับผู้เล่น',403);
@@ -225,6 +371,7 @@ function play(request,origin){
       if(entry.name===me.name)delete r.holders[rank];
     }
     r.members.splice(i,1);
+    syncController(r);
     if(!r.members.length && !r.screenToken) rooms.delete(code);
     else {
       if(i<r.turn) r.turn--;
@@ -235,19 +382,19 @@ function play(request,origin){
     return {left:true};
   }
   if(action==='reset'){
-    requireThat(host,'เฉพาะจอกลาง',403);
+    requireThat(host||isController,'เฉพาะจอกลางหรือผู้คุมจอกลาง',403);
     requireThat(version===r.version,'สถานะเปลี่ยนแล้ว กำลังอัปเดต',409);
     delete r.holders;
     r.deck=[];r.extra=0;r.history=[];r.members.forEach(m=>m.hand=[]);r.shown=null;r.turn=0;r.phase='waiting';r.version++;
   }else if(!['create','join','state'].includes(action)){
     requireThat(version===r.version,'สถานะเปลี่ยนแล้ว กำลังอัปเดต',409);
     if(action==='start'){
-      requireThat(host && r.phase!=='playing' && r.members.length>=(r.screenToken?1:2),'รอเจ้าของห้องและผู้เล่นให้พร้อม');
+      requireThat((host||isController) && r.phase!=='playing' && r.members.length>=(r.screenToken?1:2),'รอเจ้าของห้องและผู้เล่นให้พร้อม');
       if(r.mode==='ranks'){
-        const {deckCount=1}=request;
+        const deckCount=Object.hasOwn(request,'deckCount')?request.deckCount:(r.settings?.deckCount??1);
         requireThat(ranks.deckCounts.includes(deckCount),'เลือกจำนวนสำรับตั้งแต่ 1 ถึง 4');
         r.deck=ranks.packIds(deckCount);
-        if(screen)r.holders={};
+        if(r.screenToken)r.holders={};
       }else r.deck=Array.from({length:games[r.mode].cards.length},(_,id)=>id);
       // Large groups get at least one turn each, without repeats until the pack runs out.
       r.extra=r.screenToken?Math.max(0,r.members.length-r.deck.length):0;
@@ -283,13 +430,13 @@ function play(request,origin){
     }else requireThat(false,'คำสั่งไม่ถูกต้อง');
     r.version++;
   }
-  if(since===r.version)return {unchanged:true,code,version:r.version,you:i,display:!!r.screenToken};
+  if(since===r.version)return {unchanged:true,code,version:r.version,you:i,display:!!r.screenToken,isController};
   // Only the shared screen receives the round log of public reveals.
   return {code,token:issued,mode:r.mode,version:r.version,phase:r.phase,
     names:r.members.map(m=>m.name),you:i,turn:r.turn,leftCount:r.deck.length+(r.extra||0),hand:screen?[]:[...me.hand],
     ...(screen?{history:r.history}:{}),
     ...(screen && r.holders?{holders:r.holders}:{}),
-    ...(r.screenToken?{display:true,shown:screen||i===r.turn?r.shown??null:null,revealed:r.shown!=null}:{})};
+    ...(r.screenToken?{display:true,shown:screen||i===r.turn?r.shown??null:null,revealed:r.shown!=null,...controlMeta}:{})};
 }
 
 async function loadTitle(music,item,fetchTitle){
@@ -339,7 +486,7 @@ export async function handle(req,res,fetchTitle=fetch){
     if(result.display){
       const room=rooms.get(result.code);
       const music=room.music;
-      if(result.you===-1 && request.presence){
+      if((result.you===-1 || result.isController) && request.presence){
         const now=Date.now();
         result.presence=room.members.map(m=>{
           const age=now-m.seen;

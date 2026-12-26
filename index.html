@@ -11,6 +11,481 @@
         href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;700&family=Plus+Jakarta+Sans:wght@600;800&display=swap"
         rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
+    <style>
+        #controllerStatus {
+            margin: 8px 0 4px;
+            color: #ffe39d;
+            font-weight: 600;
+            font-size: .95rem
+        }
+
+        .playerRowActions {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+            gap: 6px;
+            flex: none
+        }
+
+        #playerRows button {
+            padding: 8px 12px;
+            font-size: .9rem
+        }
+
+        #playerRows button.ctrlGrant {
+            color: #b9f9e0;
+            border-color: #91e3c080
+        }
+
+        #playerRows button.ctrlRevoke {
+            color: #ffe39d;
+            border-color: #facc1580
+        }
+
+        #remoteOpen {
+            position: fixed;
+            top: calc(116px + env(safe-area-inset-top, 0px));
+            right: calc(10px + env(safe-area-inset-right, 0px));
+            z-index: 6;
+            display: grid;
+            place-items: center;
+            width: 44px;
+            height: 44px;
+            padding: 0;
+            border-radius: 50%;
+            color: #12291f;
+            background: linear-gradient(135deg, #f59e0b, #facc15);
+            border: 1px solid #fff3c4;
+            box-shadow: 0 4px 16px #0006
+        }
+
+        #remoteOpen svg {
+            width: 22px;
+            height: 22px;
+            display: block
+        }
+
+        @media(max-width:700px), (max-height:500px) and (pointer:coarse) {
+            #remoteOpen {
+                top: calc(61px + env(safe-area-inset-top, 0px));
+                right: calc(66px + env(safe-area-inset-right, 0px))
+            }
+        }
+
+        #remoteMenu {
+            text-align: left
+        }
+
+        #remoteMenu form {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px
+        }
+
+        #remoteStatus {
+            margin: 6px 0 12px;
+            color: #ffe39d;
+            font-size: .95rem
+        }
+
+        .remoteSection {
+            margin-top: 14px;
+            padding-top: 14px;
+            border-top: 1px solid #ffffff22;
+            display: grid;
+            gap: 10px
+        }
+
+        .remoteSection h3 {
+            font-size: .95rem;
+            color: #ffe39d;
+            margin: 0
+        }
+
+        #remoteSettingsSlot {
+            display: grid;
+            gap: 10px
+        }
+
+        #remoteSettingsSlot .packPicker {
+            margin: 0;
+            justify-content: space-between
+        }
+
+        #remoteSettingsSlot #spyControls {
+            margin: 0;
+            justify-content: stretch
+        }
+
+        #remoteSettingsSlot #ucDuration,
+        #remoteSettingsSlot #mouseSettings {
+            justify-content: stretch
+        }
+
+        #remoteActions,
+        #remoteRoomTools {
+            display: grid;
+            gap: 8px
+        }
+
+        #remoteActions button,
+        #remoteRoomTools button,
+        #remoteAmbience {
+            width: 100%;
+            min-height: 44px
+        }
+
+        #remoteTrack {
+            font-size: .9rem;
+            color: #d6e6df;
+            overflow-wrap: anywhere
+        }
+
+        #remoteMusicControls {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 8px
+        }
+
+        #remoteMusicControls button {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            min-height: 44px;
+            padding: 8px 6px;
+            font-size: .9rem
+        }
+
+        #remoteMusicControls svg {
+            width: 18px;
+            height: 14px;
+            fill: currentColor;
+            flex: none
+        }
+
+        #remotePlay:not(.playing) path:last-child,
+        #remotePlay.playing path:first-child {
+            display: none
+        }
+
+        #remoteReset {
+            color: #ffbaba;
+            border-color: #ff888880
+        }
+
+        #remoteSwitchSlot #switchGame {
+            width: 100%;
+            text-align: left
+        }
+
+        #remoteSwitchSlot #switchGame summary {
+            padding: 8px 0
+        }
+
+        /* Unified lobby & shared screen (Undercover-like) + Cheese Thief settings style */
+        #online #table.lobbyWaiting {
+            gap: 10px;
+            min-width: 0;
+            grid-template-columns: minmax(0, 1fr);
+            align-items: center
+        }
+
+        #online #table.lobbyWaiting:not(.bigScreen) {
+            width: min(100%, 460px)
+        }
+
+        #online #table.lobbyWaiting:not(.bigScreen) :is(#codeLabel, #roomTitle) {
+            display: none
+        }
+
+        #online #table.lobbyWaiting:not(.bigScreen) #roomCode {
+            font-size: 1.15rem
+        }
+
+        #online #table.lobbyWaiting #roomTitle {
+            color: #ffe4ab;
+            text-shadow: none
+        }
+
+        #online #table.lobbyWaiting #invite {
+            background: transparent;
+            border: 0;
+            padding: 0
+        }
+
+        #online #table.lobbyWaiting #begin {
+            background: linear-gradient(110deg, #efaf42, #ffe8aa);
+            color: #161220;
+            font-weight: 700;
+            font-size: 1.1rem;
+            box-shadow: none
+        }
+
+        @media(min-width:701px) {
+            #online #table.bigScreen.lobbyWaiting {
+                width: min(94vw, 960px);
+                grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+                column-gap: 28px;
+                align-items: center
+            }
+
+            #online #table.bigScreen.lobbyWaiting>#invite:not([hidden]) {
+                grid-column: 1;
+                grid-row: 1/12;
+                position: static;
+                align-self: center;
+                width: 100%
+            }
+
+            #online #table.bigScreen.lobbyWaiting>#invite #qr {
+                width: min(34vw, 46dvh, 320px);
+                max-width: 100%
+            }
+
+            #online #table.bigScreen.lobbyWaiting> :not(#invite):not(#roomTools):not(dialog):not(#remoteOpen) {
+                grid-column: 2
+            }
+        }
+
+        /* Cheese Thief-style settings across all games and remote menu */
+        #table :is(#mouseSettings, #ucDuration, #spyControls),
+        #remoteSettingsSlot :is(#mouseSettings, #ucDuration, #spyControls) {
+            display: grid;
+            gap: 8px;
+            width: min(100%, 340px);
+            margin: 4px auto;
+            justify-content: stretch
+        }
+
+        #table :is(#mouseSettings label, #ucDuration label, .spyTimeSetting, .packPicker),
+        #remoteSettingsSlot :is(#mouseSettings label, #ucDuration label, .spyTimeSetting, .packPicker) {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            width: min(100%, 340px);
+            margin: 0 auto;
+            color: #faf5ff;
+            text-align: left
+        }
+
+        #table :is(#mouseSettings select, #roomPacks, #ucDuration input, #spyMinutes, #spyVoteMinutes),
+        #remoteSettingsSlot :is(#mouseSettings select, #roomPacks, #ucDuration input, #spyMinutes, #spyVoteMinutes) {
+            font: inherit;
+            color: #ffe39d;
+            background: #211e2b;
+            padding: 9px 12px;
+            border: 1px solid #88764f;
+            border-radius: 12px;
+            min-height: 44px;
+            text-align: center
+        }
+
+        #table :is(#ucDuration input, #spyMinutes, #spyVoteMinutes),
+        #remoteSettingsSlot :is(#ucDuration input, #spyMinutes, #spyVoteMinutes) {
+            width: 5.5em
+        }
+
+        #table #ucOption,
+        #remoteSettingsSlot #ucOption {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            width: min(100%, 340px);
+            margin: 4px auto;
+            padding: 10px 14px;
+            min-height: 44px;
+            background: #211e2b;
+            border: 1px solid #88764f;
+            border-radius: 12px;
+            color: #ffe39d
+        }
+
+        #online #ucWhite,
+        #remoteSettingsSlot #ucWhite {
+            width: 22px;
+            height: 22px;
+            padding: 0;
+            margin: 0;
+            flex: none;
+            accent-color: #ffc451
+        }
+
+        #home #screenHost {
+            background: linear-gradient(110deg, #9e1532, #e13542);
+            color: white;
+            border: 0;
+            font-weight: 700;
+            font-size: 1rem;
+            padding: 14px 36px;
+            box-shadow: 0 6px 22px #bb183644;
+            margin: 0;
+            width: min(100%, 340px)
+        }
+
+        #home #start {
+            margin: 0;
+            width: min(100%, 340px)
+        }
+
+        #home .homeActions {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            gap: 10px;
+            margin-top: 16px;
+            min-height: 118px
+        }
+
+        #home .lobby {
+            width: min(100%, 1120px)
+        }
+
+        #home .games {
+            display: flex;
+            flex-wrap: nowrap;
+            gap: 14px;
+            overflow-x: auto;
+            padding: 12px 10px 18px;
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior-x: contain;
+            scrollbar-width: thin;
+            scrollbar-color: #facc1555 transparent
+        }
+
+        #home .games button {
+            flex: 0 0 clamp(205px, 24vw, 260px);
+            display: flex;
+            flex-direction: column;
+            text-align: center;
+            padding: 8px 8px 16px;
+            font-size: 13px;
+            transition: transform .28s cubic-bezier(.22, 1, .36, 1), box-shadow .28s ease, border-color .22s ease, opacity .22s ease;
+            opacity: .86
+        }
+
+        #home .games button:hover {
+            transform: translateY(-4px) scale(1.015);
+            opacity: 1
+        }
+
+        #home .games button:active {
+            transform: scale(.97)
+        }
+
+        #home .games button[aria-pressed=true] {
+            transform: translateY(-6px) scale(1.03);
+            opacity: 1;
+            box-shadow: 0 14px 32px #0008, 0 0 24px #facc1544
+        }
+
+        #home .games button[aria-pressed=true]:after {
+            animation: checkPop .28s cubic-bezier(.34, 1.56, .64, 1)
+        }
+
+        #home .games .art {
+            width: 100%;
+            height: clamp(132px, 21dvh, 190px);
+            flex: none;
+            transition: transform .35s cubic-bezier(.22, 1, .36, 1)
+        }
+
+        #home .games button:is(:hover, [aria-pressed=true]) .art {
+            transform: scale(1.03)
+        }
+
+        #home .games strong {
+            font-size: clamp(17px, 1.8vw, 20px);
+            margin: 12px 0 4px
+        }
+
+        @keyframes checkPop {
+            from {
+                transform: scale(.3);
+                opacity: 0
+            }
+
+            to {
+                transform: scale(1);
+                opacity: 1
+            }
+        }
+
+        @media(max-width:600px) {
+            #home .games button {
+                flex: 0 0 min(68vw, 230px);
+                padding: 7px 7px 14px;
+                font-size: 12px
+            }
+
+            #home .games .art {
+                height: 132px
+            }
+
+            #home .games strong {
+                font-size: 16px;
+                margin: 10px 0 3px
+            }
+
+            #home .games [aria-pressed=true]:after {
+                right: 10px;
+                top: 10px;
+                width: 22px;
+                line-height: 22px
+            }
+        }
+
+        @media(prefers-reduced-motion:reduce) {
+
+            #home .games button,
+            #home .games .art {
+                transition: none
+            }
+
+            #home .games button[aria-pressed=true]:after {
+                animation: none
+            }
+        }
+
+        #home .games .art {
+            width: 100%;
+            height: clamp(132px, 21dvh, 190px);
+            flex: none
+        }
+
+        #home .games strong {
+            font-size: clamp(17px, 1.8vw, 20px);
+            margin: 12px 0 4px
+        }
+
+        @media(max-width:600px) {
+            #home .games button {
+                flex: 0 0 min(68vw, 230px);
+                padding: 7px 7px 14px;
+                font-size: 12px
+            }
+
+            #home .games .art {
+                height: 132px
+            }
+
+            #home .games strong {
+                font-size: 16px;
+                margin: 10px 0 3px
+            }
+
+            #home .games [aria-pressed=true]:after {
+                right: 10px;
+                top: 10px;
+                width: 22px;
+                line-height: 22px
+            }
+        }
+    </style>
 </head>
 
 <body>
@@ -43,16 +518,20 @@
                     <strong>ไพ่สั่งวง</strong>จั่วแล้วทำตามหน้าไพ่ · 52 ใบต่อสำรับ</button>
             </div>
             <label class="packPicker" hidden>จำนวนสำรับ <select id="localPacks"></select></label>
-            <button class="main" id="start">เล่นบนเครื่องเดียว　→</button>
-            <button id="screenHost">จอกลาง iPad · สร้างห้องพร้อม QR</button>
+            <div class="homeActions">
+                <button id="screenHost">จอกลาง iPad · สร้างห้องพร้อม QR</button>
+                <button class="main" id="start">เล่นบนเครื่องเดียว　→</button>
+            </div>
         </section>
     </main>
     <main id="online" class="screen" hidden>
         <form id="entry" novalidate>
             <h1>เข้าห้อง</h1>
             <p>กรอกรหัส 8 ตัวจากจอกลางและชื่อของคุณ</p>
-            <input id="joinCode" aria-label="รหัสห้อง" placeholder="รหัสห้อง 8 ตัว" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="next" required>
-            <input id="nickname" placeholder="ชื่อของคุณ" maxlength="20" aria-label="ชื่อของคุณ" enterkeyhint="go" required>
+            <input id="joinCode" aria-label="รหัสห้อง" placeholder="รหัสห้อง 8 ตัว" maxlength="8" autocomplete="off"
+                autocapitalize="characters" spellcheck="false" enterkeyhint="next" required>
+            <input id="nickname" placeholder="ชื่อของคุณ" maxlength="20" aria-label="ชื่อของคุณ" enterkeyhint="go"
+                required>
             <button class="main" id="join" type="submit">เข้าห้อง</button>
             <button id="backHome" type="button">‹ เลือกเกม</button>
         </form>
@@ -68,8 +547,60 @@
             <button id="playerCount" aria-haspopup="dialog" hidden></button>
             <dialog id="managePlayers" aria-labelledby="manageTitle">
                 <form method="dialog"><strong id="manageTitle">ผู้เล่นในห้อง</strong><button>ปิด</button></form>
+                <p id="controllerStatus"></p>
                 <small>สถานะอิงจากการติดต่อล่าสุด การพักหน้าจออาจทำให้ขึ้นว่าออฟไลน์</small>
                 <div id="playerRows"></div>
+            </dialog>
+            <button id="remoteOpen" hidden aria-label="คุมจอกลาง" title="คุมจอกลาง" aria-haspopup="dialog"
+                aria-controls="remoteMenu">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"
+                    stroke-linejoin="round" aria-hidden="true">
+                    <line x1="4" y1="6" x2="20" y2="6" />
+                    <circle cx="9" cy="6" r="2.2" fill="currentColor" />
+                    <line x1="4" y1="12" x2="20" y2="12" />
+                    <circle cx="15" cy="12" r="2.2" fill="currentColor" />
+                    <line x1="4" y1="18" x2="20" y2="18" />
+                    <circle cx="10" cy="18" r="2.2" fill="currentColor" />
+                </svg>
+            </button>
+            <dialog id="remoteMenu" aria-labelledby="remoteTitle">
+                <form method="dialog">
+                    <h2 id="remoteTitle">คุมจอกลาง</h2><button>ปิด</button>
+                </form>
+                <p id="remoteStatus"></p>
+                <section id="remoteSettingsSection" class="remoteSection" hidden>
+                    <h3>ตั้งค่าเกม</h3>
+                    <div id="remoteSettingsSlot"></div>
+                </section>
+                <section id="remoteActionsSection" class="remoteSection" hidden>
+                    <h3>ควบคุมรอบเกม</h3>
+                    <div id="remoteActions"></div>
+                </section>
+                <section id="remoteMusicSection" class="remoteSection">
+                    <h3>เพลงจอกลาง</h3>
+                    <p id="remoteTrack"></p>
+                    <div id="remoteMusicControls">
+                        <button id="remotePrev" type="button" disabled><svg viewBox="0 0 32 24" aria-hidden="true">
+                                <path d="M16 5 3 12l13 7zm13 0-13 7 13 7z" />
+                            </svg><span>ย้อน</span></button>
+                        <button id="remotePlay" type="button" disabled><svg viewBox="0 0 32 24" aria-hidden="true">
+                                <path d="M8 2v20l17-10z" />
+                                <path d="M9 3h4v18H9zm10 0h4v18h-4z" />
+                            </svg><span id="remotePlayLabel">เล่น</span></button>
+                        <button id="remoteSkip" type="button" disabled><svg viewBox="0 0 32 24" aria-hidden="true">
+                                <path d="m3 5 13 7-13 7zm13 0 13 7-13 7z" />
+                            </svg><span>ข้าม</span></button>
+                    </div>
+                    <button id="remoteAmbience" type="button">ปิดเพลงบรรยากาศ</button>
+                </section>
+                <section class="remoteSection">
+                    <h3>จัดการห้อง</h3>
+                    <div id="remoteRoomTools">
+                        <button id="remotePlayers" type="button">ผู้เล่นในห้อง</button>
+                        <button id="remoteReset" type="button" hidden>รีเซ็ตเกม</button>
+                    </div>
+                    <div id="remoteSwitchSlot"></div>
+                </section>
             </dialog>
             <h1 id="roomTitle"></h1><span id="codeLabel">รหัสห้อง</span><b id="roomCode"></b>
             <section id="invite" hidden>
@@ -123,8 +654,10 @@
                 </div>
             </section>
             <section id="mouseBoard" hidden>
-                <img loading="lazy" decoding="async" id="mouseCheese" class="mouseCheese" src="output/imagegen/mouse/cheese.webp" alt="ชีสเยิ้มสวมมงกุฎถือแก้วเบียร์">
-                <img id="mouseCheeseGone" class="mouseCheese" hidden decoding="async" alt="ชีสหายไปแล้ว เหลือแต่มงกุฎกับแก้วเบียร์">
+                <img loading="lazy" decoding="async" id="mouseCheese" class="mouseCheese"
+                    src="output/imagegen/mouse/cheese.webp" alt="ชีสเยิ้มสวมมงกุฎถือแก้วเบียร์">
+                <img id="mouseCheeseGone" class="mouseCheese" hidden decoding="async"
+                    alt="ชีสหายไปแล้ว เหลือแต่มงกุฎกับแก้วเบียร์">
                 <h2 id="mouseCue" aria-live="polite"></h2>
                 <div id="mouseDetail"></div>
                 <span id="mouseTime" role="timer"></span>
@@ -137,16 +670,25 @@
                 <strong id="ucTime" role="timer"></strong>
                 <div id="ucInfo"></div>
                 <table id="ucResults" hidden aria-label="ตารางคะแนน">
-                    <thead><tr><th>ผู้เล่น</th><th>บทบาท</th><th>รอบนี้</th><th>รวม</th></tr></thead>
+                    <thead>
+                        <tr>
+                            <th>ผู้เล่น</th>
+                            <th>บทบาท</th>
+                            <th>รอบนี้</th>
+                            <th>รวม</th>
+                        </tr>
+                    </thead>
                     <tbody id="ucPoints"></tbody>
                 </table>
                 <button id="ucPeek" hidden></button>
                 <div id="ucDuration" hidden>
                     <label>เวลาใบ้ต่อคน
-                    <input id="ucSeconds" type="number" inputmode="numeric" min="1" max="300" required value="15"> วินาที</label>
-                    <label>เวลาโหวต <input id="ucVoteSeconds" type="number" inputmode="numeric" min="1" max="300" required value="30"> วินาที</label>
+                        <input id="ucSeconds" type="number" inputmode="numeric" min="1" max="300" required value="15">
+                        วินาที</label>
+                    <label>เวลาโหวต <input id="ucVoteSeconds" type="number" inputmode="numeric" min="1" max="300"
+                            required value="30"> วินาที</label>
                 </div>
-                <label id="ucOption"><input type="checkbox" id="ucWhite"> Mr. White · 5 คนขึ้นไป</label>
+                <label id="ucOption"><span>Mr. White · 5 คนขึ้นไป</span><input type="checkbox" id="ucWhite"></label>
                 <div id="ucActions"></div>
                 <small id="ucRetry" role="status"></small>
                 <div id="ucLast"></div>
@@ -158,7 +700,8 @@
             </section>
             <div id="spyBoard" hidden>
                 <div id="spyFocus">
-                    <img loading="lazy" decoding="async" id="spyArt" alt="" src="output/imagegen/spyfall/cropped/card-back.webp">
+                    <img loading="lazy" decoding="async" id="spyArt" alt=""
+                        src="output/imagegen/spyfall/cropped/card-back.webp">
                     <div><small id="spyRound"></small>
                         <div id="spyClock" role="timer"></div>
                         <h2 id="spyCue" aria-live="polite"></h2>
@@ -172,13 +715,16 @@
                 </div>
                 <div id="spyControls">
                     <label id="spyDuration" class="spyTimeSetting"><span>เวลาถามตอบ</span>
-                        <input id="spyMinutes" type="number" min="0.5" max="60" step="0.5" value="8"><span>นาที</span></label>
+                        <input id="spyMinutes" type="number" min="0.5" max="60" step="0.5"
+                            value="8"><span>นาที</span></label>
                     <label id="spyVoteDuration" class="spyTimeSetting"><span>เวลาโหวตรวม</span>
-                        <input id="spyVoteMinutes" type="number" min="0.1" max="10" step="0.1" value="0.5"><span>นาที</span></label>
+                        <input id="spyVoteMinutes" type="number" min="0.1" max="10" step="0.1"
+                            value="0.5"><span>นาที</span></label>
                 </div>
                 <div id="spyPhone" hidden>
                     <button id="spyPeek" aria-pressed="false">
-                        <span id="spyBack"><img loading="lazy" decoding="async" src="output/imagegen/spyfall/cropped/card-back.webp"
+                        <span id="spyBack"><img loading="lazy" decoding="async"
+                                src="output/imagegen/spyfall/cropped/card-back.webp"
                                 alt=""><span>แตะเพื่อดูบทบาท</span></span>
                         <span id="spySecretBody" hidden></span>
                     </button>
@@ -189,7 +735,8 @@
                 <h3 id="spyCount"></h3>
                 <p id="spyMembers" hidden aria-live="polite"></p>
             </div>
-            <label class="packPicker" hidden>จำนวนสำรับ <select id="roomPacks"></select><small id="packTip" hidden>เกิน 7 คน แนะนำ 2 สำรับ</small></label>
+            <label class="packPicker" hidden>จำนวนสำรับ <select id="roomPacks"></select><small id="packTip" hidden>เกิน
+                    7 คน แนะนำ 2 สำรับ</small></label>
             <button id="begin" hidden class="main">เริ่มเกม</button>
             <div id="mine" hidden>
                 <div id="cover">
@@ -225,26 +772,35 @@
         </section>
         <aside id="roomMusic" hidden>
             <div id="musicQueue">
-                <button id="musicLabel" aria-expanded="false" aria-controls="musicPanel" class="vinyl" aria-label="คิวเพลง"></button>
+                <button id="musicLabel" aria-expanded="false" aria-controls="musicPanel" class="vinyl"
+                    aria-label="คิวเพลง"></button>
                 <div id="musicPanel">
                     <header><strong>คิวเพลง</strong><button id="foldMusic">พับ ▴</button></header>
                     <button class="mute" id="roomAmbience" hidden></button>
                     <p id="currentTrack" hidden></p>
                     <div id="musicControls" hidden>
                         <button id="previousTrack" aria-label="เพลงก่อนหน้า" title="เพลงก่อนหน้า" disabled>
-                            <svg viewBox="0 0 32 24" aria-hidden="true"><path d="M16 5 3 12l13 7zm13 0-13 7 13 7z"/></svg>
+                            <svg viewBox="0 0 32 24" aria-hidden="true">
+                                <path d="M16 5 3 12l13 7zm13 0-13 7 13 7z" />
+                            </svg>
                         </button>
                         <button id="playTrack" aria-label="เล่นเพลง" title="เล่นเพลง" disabled>
-                            <svg viewBox="0 0 32 24" aria-hidden="true"><path d="M8 2v20l17-10z"/><path d="M9 3h4v18H9zm10 0h4v18h-4z"/></svg>
+                            <svg viewBox="0 0 32 24" aria-hidden="true">
+                                <path d="M8 2v20l17-10z" />
+                                <path d="M9 3h4v18H9zm10 0h4v18h-4z" />
+                            </svg>
                         </button>
                         <button id="skipTrack" aria-label="เพลงถัดไป" title="เพลงถัดไป" disabled>
-                            <svg viewBox="0 0 32 24" aria-hidden="true"><path d="m3 5 13 7-13 7zm13 0 13 7-13 7z"/></svg>
+                            <svg viewBox="0 0 32 24" aria-hidden="true">
+                                <path d="m3 5 13 7-13 7zm13 0 13 7-13 7z" />
+                            </svg>
                         </button>
                     </div>
                     <div id="youtubePlayer"></div>
                     <p id="musicMessage" role="status"></p>
                     <form id="musicForm">
-                        <input id="musicLink" aria-label="ลิงก์ YouTube หรือไฟล์เสียง" placeholder="YouTube หรือไฟล์เสียง" type="url" required maxlength="1024">
+                        <input id="musicLink" aria-label="ลิงก์ YouTube หรือไฟล์เสียง"
+                            placeholder="YouTube หรือไฟล์เสียง" type="url" required maxlength="1024">
                         <button>เพิ่มเพลง</button>
                     </form>
                     <ol id="tracks"></ol>

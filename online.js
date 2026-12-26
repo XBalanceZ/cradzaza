@@ -1,7 +1,56 @@
 (()=>{
   const key='cradzaza.room';
-  let session=null,state=null,busy=false,visible=false,queued=null;
+  let session=null,state=null,busy=false,visible=false,queued=null,settingsRevision;
   const message=$('notice');
+
+  async function pushSettings(patch){
+    const current=session;
+    if(!current || !state?.display || !(state.you===-1 || state.isController))return;
+    try{
+      const response=await fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({...current,action:'updateSettings',settings:patch}),signal:AbortSignal.timeout(8000)});
+      const result=await response.json();
+      if(session!==current)return;
+      if(!response.ok){message.textContent=result.error;return}
+      settingsRevision=result.settingsRevision;
+      if(state)state={...state,settings:result.settings,settingsRevision:result.settingsRevision};
+      message.textContent='';
+    }catch{if(session===current)message.textContent='อัปเดตการตั้งค่าไม่สำเร็จ'}
+  }
+  function syncInputValue(id,value){
+    const el=$(id);
+    if(!el || document.activeElement===el)return;
+    const text=String(value);
+    if(el.value!==text)el.value=text;
+  }
+  function applyRoomSettings(s){
+    if(!s?.settings)return;
+    const cfg=s.settings;
+    if(s.mode==='ranks' && cfg.deckCount!=null)syncInputValue('roomPacks',cfg.deckCount);
+    else if(s.mode==='spy'){
+      if(cfg.durationMinutes!=null)syncInputValue('spyMinutes',cfg.durationMinutes);
+      if(cfg.voteMinutes!=null)syncInputValue('spyVoteMinutes',cfg.voteMinutes);
+    }else if(s.mode==='undercover'){
+      if(typeof cfg.withWhite==='boolean')$('ucWhite').checked=cfg.withWhite;
+      if(cfg.clueSeconds!=null)syncInputValue('ucSeconds',cfg.clueSeconds);
+      if(cfg.voteSeconds!=null)syncInputValue('ucVoteSeconds',cfg.voteSeconds);
+    }else if(s.mode==='mouse'){
+      if(cfg.hourSeconds!=null)syncInputValue('mouseSeconds',cfg.hourSeconds);
+      if(cfg.voteSeconds!=null)syncInputValue('mouseVoteSeconds',cfg.voteSeconds);
+      const map=[['mouseReaders','readerCount'],['mouseSleepers','sleepyCount'],['mouseGuards','guardCount'],['mouseAccomplices','accompliceLimit']];
+      for(const [elId,keyName] of map){
+        const el=$(elId);
+        if(cfg[keyName]===null || cfg[keyName]===undefined){
+          if(keyName==='readerCount'||keyName==='sleepyCount')delete el.dataset.manual;
+        }else{
+          el.dataset.room=s.code;
+          el.dataset.manual='true';
+          if(el.options.length)syncInputValue(elId,cfg[keyName]);
+          else el.dataset.pendingValue=String(cfg[keyName]);
+        }
+      }
+    }
+  }
 
   function updateCopyInvite(){
     $('copyInvite').hidden=state?.phase!=='waiting'||$('qr').hidden;
@@ -335,7 +384,7 @@
     const waiting=s.phase==='waiting';
     const count=s.players.filter(p=>!playing||p.active).length;
     for(const p of s.players)names.set(p.id,p.name);
-    $('table').className='spyTable'+(playing?' inRound':'');
+    $('table').className='spyTable'+(host?' bigScreen':'')+(playing?' inRound':'')+(waiting?' lobbyWaiting':'');
     const lobby=!host && waiting;
     $('table').classList.toggle('waitingRoom',lobby);
     $('table').classList.toggle('phone',!host);
@@ -347,6 +396,7 @@
     renderPhone(s);
     for(const id of ['stageLive','mine','take','members','roomStatus','codeLabel'])$(id).hidden=true;
     $('spyBoard').hidden=lobby;
+    $('spyFocus').hidden=false;
     if(lobby){
       for(const id of ['members','roomStatus','codeLabel'])$(id).hidden=false;
       $('members').textContent=s.players.map(p=>p.name+(p.id===s.you?' (คุณ)':'')).join('　·　');
@@ -369,7 +419,7 @@
     $('resetRoom').hidden=!host||waiting;
     $('begin').disabled=count<3;
     $('begin').textContent=count<3?'ต้องมี 3 คน · รออีก '+(3-count)+' คน':end?'เล่นอีกรอบ':'เริ่มเกม';
-    $('spyControls').hidden=!host;
+    $('spyControls').hidden=!host && !s.isController || playing;
     $('spyCancel').hidden=$('resetRoom').hidden;
     $('spyDuration').hidden=playing;
     $('spyVoteDuration').hidden=playing;
@@ -455,10 +505,10 @@
     if(state?.mode==='undercover'&&!$('ucPeek').contains(event.target))hideWord();
   });
   function renderUndercover(s){
-    const host=s.you===-1, playing=s.phase==='playing', result=s.result;
+    const host=s.you===-1, canControl=host||!!s.isController, playing=s.phase==='playing', result=s.result;
     const players=new Map(s.players.map(p=>[p.id,p]));
     const name=id=>players.get(id)?.name??result?.names[id]??'ผู้เล่นที่ออกแล้ว';
-    $('table').className=host?'ucTable bigScreen':'ucTable';
+    $('table').className=(host?'ucTable bigScreen':'ucTable')+(s.phase==='waiting'?' lobbyWaiting':'');
     for(const id of ['stageLive','mine','take','members','roomStatus','begin','logOpen'])$(id).hidden=true;
     $('roomRules').hidden=$('ucBoard').hidden=false;
     $('depart').textContent=host?'ปิดห้อง':'ออกจากห้อง';
@@ -479,10 +529,10 @@
     $('ucScores').hidden=false;
     $('ucSummary').textContent='ผู้เล่น · '+s.players.length+' คน';
 
-    $('ucOption').hidden=$('ucDuration').hidden=!host||playing;
+    $('ucOption').hidden=$('ucDuration').hidden=!canControl||playing;
     const seconds=$('ucSeconds');
     const voteSeconds=$('ucVoteSeconds');
-    if(host && playing){
+    if(canControl && playing){
       seconds.value=s.clueSeconds;
       voteSeconds.value=s.voteSeconds;
     }
@@ -572,8 +622,15 @@
     }
     if(!playing){
       const game=games.undercover,white=$('ucWhite');
-      const need=(host&&white.checked?game.minPlayersWithWhite:game.minPlayers)-s.players.length;
+      const need=(canControl&&white.checked?game.minPlayersWithWhite:game.minPlayers)-s.players.length;
       if(!result)cue.textContent='เข้าห้องแล้ว '+s.players.length+' คน';
+      if(canControl){
+        white.onchange=()=>{
+          pushSettings({withWhite:white.checked});
+          renderUndercover(state);
+          if(state?.isController)renderRemote(state);
+        };
+      }
       if(host){
         add(need>0?'รออีก '+need+' คน':result?'เล่นอีกรอบ':'เริ่มเกม',()=>{
           if(seconds.reportValidity()&&voteSeconds.reportValidity()){
@@ -581,7 +638,6 @@
           }
         });
         actions.lastElementChild.disabled=need>0;
-        white.onchange=()=>renderUndercover(state);
       }else if(!result)actions.textContent='รอจอกลางเริ่มเกม';
       return;
     }
@@ -626,18 +682,34 @@
   }
   let presence=[];
   function listPlayers(){
-    const players=state.players??state.names.map(name=>({name}));
-    $('playerRows').replaceChildren(...players.map(({name,active},i)=>{
+    const screen=state.you===-1;
+    const players=state.players??state.names.map((name,index)=>({name,id:index}));
+    $('controllerStatus').textContent=state.controllerName?'ผู้คุมจอกลาง: '+state.controllerName:'ยังไม่มีมือถือคุมจอกลาง';
+    $('playerRows').replaceChildren(...players.map(({name,active,id},i)=>{
       const row=document.createElement('div'),label=document.createElement('span');
+      const isCtrl=name===state.controllerName;
+      const isSelf=!screen && (state.players?id===state.you:i===state.you);
       const status=document.createElement('small');
-      status.textContent=['🟢 ออนไลน์','🟡 ไม่ตอบสนอง','🔴 ออฟไลน์'][presence[i]]??'กำลังตรวจสอบ';
-      label.append(name,document.createElement('br'),status);
-      row.append(label,actionButton('นำออก',()=>{
-        const warning=active?' ผู้เล่นจะเสียสิทธิ์เดิม และรอบอาจจบถ้าเข้าเงื่อนไขชนะ':'';
-        if(!confirm('นำ “'+name+'” ออกจากห้อง?'+warning))return;
-        $('managePlayers').close();
-        send('removePlayer',false,{targetName:name});
-      }));
+      status.textContent=(['🟢 ออนไลน์','🟡 ไม่ตอบสนอง','🔴 ออฟไลน์'][presence[i]]??'กำลังตรวจสอบ')+(isCtrl?' · ผู้คุมจอกลาง':'');
+      label.append(name+(isSelf?' (คุณ)':''),document.createElement('br'),status);
+      const controls=document.createElement('div');
+      controls.className='playerRowActions';
+      if(screen){
+        const toggleCtrl=actionButton(isCtrl?'ถอดสิทธิ์คุม':'ตั้งเป็นผู้คุม',()=>{
+          send('setController',false,{targetName:isCtrl?null:name});
+        });
+        toggleCtrl.className=isCtrl?'ctrlRevoke':'ctrlGrant';
+        controls.append(toggleCtrl);
+      }
+      if(!isSelf){
+        controls.append(actionButton('นำออก',()=>{
+          const warning=active?' ผู้เล่นจะเสียสิทธิ์เดิม และรอบอาจจบถ้าเข้าเงื่อนไขชนะ':'';
+          if(!confirm('นำ “'+name+'” ออกจากห้อง?'+warning))return;
+          $('managePlayers').close();
+          send('removePlayer',false,{targetName:name});
+        }));
+      }
+      row.append(label,controls);
       return row;
     }));
     if(!players.length)$('playerRows').textContent='ยังไม่มีผู้เล่น';
@@ -649,6 +721,7 @@
   $('playerCount').onclick=()=>{
     listPlayers();
     $('managePlayers').showModal();
+    if(state?.isController && !busy)send('state');
   };
   const mouseVoice=$('mouseVoice');
   // Each hour recording has silence from 4.3s until the closing cue at 7.5s.
@@ -894,6 +967,16 @@
     }
     decision.hidden=!decision.childElementCount;
   }
+  function sendMouseSettings(){
+    pushSettings({
+      hourSeconds:Number($('mouseSeconds').value),
+      voteSeconds:Number($('mouseVoteSeconds').value),
+      readerCount:Number($('mouseReaders').value),
+      sleepyCount:Number($('mouseSleepers').value),
+      guardCount:Number($('mouseGuards').value),
+      accompliceLimit:Number($('mouseAccomplices').value)
+    });
+  }
   function updateMouseCounts(s, changed) {
     const size=s.players.length;
     let available=Math.max(0,size-1);
@@ -905,7 +988,9 @@
       if(select.dataset.room!==s.code)delete select.dataset.manual;
       select.dataset.room=s.code;
       const defaultCount=Number(id==='mouseReaders' && size>=5 || id==='mouseSleepers' && size>=7);
-      const wanted=automatic?defaultCount:Number(select.value);
+      const pending=select.dataset.pendingValue;
+      delete select.dataset.pendingValue;
+      const wanted=automatic?defaultCount:Number(pending??select.value);
       const max=Math.max(0,size-1);
       if(select.options.length!==max+1){
         select.replaceChildren();
@@ -918,26 +1003,29 @@
       select.onchange=()=>{
         select.dataset.manual='true';
         updateMouseCounts(state,id);
+        sendMouseSettings();
       };
     }
     const limit=$('mouseAccomplices');
     const max=Math.max(0,size-1);
-    if(limit.options.length!==max+1 || limit.dataset.room!==s.code){
-      const wanted=limit.dataset.room===s.code && limit.dataset.manual==='true'?Number(limit.value):1;
+    if(limit.options.length!==max+1 || limit.dataset.room!==s.code || limit.dataset.pendingValue!==undefined){
+      const pending=limit.dataset.pendingValue;
+      delete limit.dataset.pendingValue;
+      const wanted=limit.dataset.room===s.code && limit.dataset.manual==='true'?Number(pending??limit.value):1;
       if(limit.dataset.room!==s.code)delete limit.dataset.manual;
       limit.dataset.room=s.code;
       limit.replaceChildren();
       for(let i=0;i<=max;i++)limit.add(new Option(i+' คน',i));
       limit.value=Math.min(wanted,max);
-      limit.onchange=()=>{limit.dataset.manual='true'};
+      limit.onchange=()=>{limit.dataset.manual='true';sendMouseSettings()};
     }
     $('mouseRoleCounts').textContent='หนูขโมย 1 คน · หนูทั่วไป '+available+' คน';
   }
   function renderMouse(s,previous){
-    const host=s.you===-1, waiting=s.phase==='waiting', night=s.stage==='night';
+    const host=s.you===-1, canControl=host||!!s.isController, waiting=s.phase==='waiting', night=s.stage==='night';
     const table=$('table');
     table.className='mouseTable '+(host?'bigScreen':'phone')+
-      (waiting?' mouseLobby':' mouseRound'+(host?' started':''))+
+      (waiting?' mouseLobby lobbyWaiting':' mouseRound'+(host?' started':''))+
       (s.result?' mouseResult':'');
     table.classList.toggle('mouseAction',host && ['preview','morning'].includes(s.stage));
     for(const id of ['stageLive','mine','take','logOpen'])$(id).hidden=true;
@@ -955,9 +1043,8 @@
     if(host&&$('invite').hidden)showInvite(s.code);
     $('invite').hidden=!host;
     if(previous?.stage!==s.stage&&(waiting||s.result||s.stage==='vote'))clearMouse();
-    $('mouseSettings').hidden=!host||!waiting;
-    if(host && waiting) updateMouseCounts(s);
-    if(host&&!$('mouseSeconds').options.length){
+    $('mouseSettings').hidden=!canControl||!waiting;
+    if(canControl&&!$('mouseSeconds').options.length){
       for(const seconds of games.mouse.durations){
         $('mouseSeconds').add(new Option(seconds+' วินาที',seconds));
       }
@@ -966,8 +1053,12 @@
       }
       $('mouseVoteSeconds').value=games.mouse.defaultVoteSeconds;
     }
-    if(host&&s.hourSeconds)$('mouseSeconds').value=s.hourSeconds;
-    if(host&&s.voteSeconds)$('mouseVoteSeconds').value=s.voteSeconds;
+    if(canControl && waiting){
+      applyRoomSettings(s);
+      updateMouseCounts(s);
+    }
+    if(canControl&&s.hourSeconds)$('mouseSeconds').value=s.hourSeconds;
+    if(canControl&&s.voteSeconds)$('mouseVoteSeconds').value=s.voteSeconds;
     renderMouseActions(s,previous);
     $('mouseBoard').hidden=!host||waiting||!!s.result||s.stage==='vote';
     const gone=$('mouseCheeseGone');
@@ -1016,57 +1107,200 @@
     }
     updateClock();
   }
+  function restoreRemoteNodes(){
+    const packWrap=$('roomPacks').parentElement;
+    if(packWrap.parentNode!==$('table'))$('table').insertBefore(packWrap,$('begin'));
+    if($('spyControls').parentNode!==$('spyBoard'))$('spyBoard').insertBefore($('spyControls'),$('spyPhone'));
+    if($('ucDuration').parentNode!==$('ucBoard'))$('ucBoard').insertBefore($('ucDuration'),$('ucActions'));
+    if($('ucOption').parentNode!==$('ucBoard'))$('ucBoard').insertBefore($('ucOption'),$('ucActions'));
+    if($('mouseSettings').parentNode!==$('table'))$('table').insertBefore($('mouseSettings'),$('mouseTest'));
+    if($('switchGame').parentNode!==$('toolMenu'))$('toolItems').before($('switchGame'));
+  }
+  function renderRemote(s){
+    const open=$('remoteMenu').open;
+    const active=!!s?.isController;
+    $('remoteOpen').hidden=!active;
+    if(!active){
+      if(open)$('remoteMenu').close();
+      restoreRemoteNodes();
+      $('switchGame').hidden=s?.you!==-1;
+      return;
+    }
+    restoreRemoteNodes();
+    const slot=$('remoteSettingsSlot');
+    const playing=s.phase==='playing';
+    let hasSettings=false;
+    if(s.mode==='ranks' && !playing){
+      const wrap=$('roomPacks').parentElement;
+      wrap.hidden=false;
+      slot.append(wrap);
+      hasSettings=true;
+    }else if(s.mode==='spy' && !playing){
+      $('spyControls').hidden=false;
+      slot.append($('spyControls'));
+      hasSettings=true;
+    }else if(s.mode==='undercover' && !playing){
+      $('ucDuration').hidden=false;
+      $('ucOption').hidden=false;
+      slot.append($('ucDuration'),$('ucOption'));
+      hasSettings=true;
+    }else if(s.mode==='mouse' && s.phase==='waiting'){
+      $('mouseSettings').hidden=false;
+      slot.append($('mouseSettings'));
+      hasSettings=true;
+    }
+    $('remoteSettingsSection').hidden=!hasSettings;
+    if(open){
+      $('remoteSwitchSlot').append($('switchGame'));
+      $('switchGame').hidden=false;
+    }else{
+      $('switchGame').hidden=true;
+    }
+    const count=(s.players??s.names).length;
+    const phaseLabel=s.phase==='waiting'?'ห้องรอ':playing?'กำลังเล่น':'จบรอบแล้ว';
+    $('remoteStatus').textContent=games[s.mode].title+' · '+phaseLabel+' · '+count+' คน';
+    $('remotePlayers').textContent='ผู้เล่นในห้อง · '+count+' คน';
+    $('remoteReset').hidden=s.mode==='undercover'?!playing:s.phase==='waiting';
+    const actions=$('remoteActions');
+    actions.replaceChildren();
+    const addAction=(label,run,disabled=false,primary=true)=>{
+      const btn=actionButton(label,run);
+      btn.disabled=disabled;
+      if(primary)btn.classList.add('main');
+      actions.append(btn);
+    };
+    if(s.mode==='spy'){
+      const activeCount=s.players.filter(p=>!playing||p.active).length;
+      if(!playing){
+        addAction(activeCount<3?'ต้องมี 3 คน · รออีก '+(3-activeCount)+' คน':s.phase==='finished'?'เล่นอีกรอบ':'เริ่มเกม',
+          ()=>send('start'),activeCount<3);
+      }else if(s.stage==='preview'){
+        addAction('เริ่มจับเวลา',()=>send('spyStartTimer'));
+      }
+    }else if(s.mode==='undercover'){
+      if(!playing){
+        const game=games.undercover,white=$('ucWhite');
+        const need=(white.checked?game.minPlayersWithWhite:game.minPlayers)-s.players.length;
+        addAction(need>0?'รออีก '+need+' คน':s.result?'เล่นอีกรอบ':'เริ่มเกม',()=>{
+          if($('ucSeconds').reportValidity()&&$('ucVoteSeconds').reportValidity()){
+            send('start',false,{withWhite:white.checked,clueSeconds:$('ucSeconds').valueAsNumber,voteSeconds:$('ucVoteSeconds').valueAsNumber});
+          }
+        },need>0);
+      }else if(s.stage==='preview'){
+        addAction('เริ่มใบ้คำ',()=>send('startClues'));
+      }else if(s.stage==='clue'){
+        addAction('ใบ้แล้ว · ส่งต่อ',()=>send('clueDone'));
+      }else if(s.stage==='discussion'){
+        addAction('เปิดโหวต',()=>send('startVote'));
+      }
+    }else if(s.mode==='mouse'){
+      if(s.phase==='waiting'){
+        const need=games.mouse.minPlayers-s.players.length;
+        addAction(need>0?'ต้องมี '+games.mouse.minPlayers+' คน · รออีก '+need+' คน':'เริ่มเกม',()=>send('start'),need>0);
+      }else if(s.stage==='preview'){
+        addAction('ทุกคนพร้อม · สั่งหลับตา',()=>send('startNight'));
+      }else if(s.stage==='morning'){
+        addAction(s.cheesePresent?'เฉลยผล':'เปิดโหวตจับหนูขโมย',()=>send('startVote'));
+      }else if(s.result){
+        addAction('กลับห้องรอ',()=>send('reset'));
+      }
+    }else{
+      if(!playing){
+        addAction(s.phase==='waiting'?'เริ่มเกม':'เล่นอีกรอบ',()=>send('start'),s.names.length<1);
+      }
+    }
+    $('remoteActionsSection').hidden=!actions.childElementCount;
+  }
+  $('remoteOpen').onclick=()=>{
+    if(!state?.isController)return;
+    cover();
+    hideRole();
+    hideWord();
+    concealMouseCard();
+    $('remoteMenu').showModal();
+    $('switchGame').open=false;
+    renderRemote(state);
+    $('remoteMenu').scrollTop=0;
+  };
+  $('remoteMenu').onclose=()=>{
+    if(state?.isController){
+      $('switchGame').hidden=true;
+      $('switchGame').open=false;
+    }
+  };
+  $('remotePlayers').onclick=()=>{
+    $('remoteMenu').close();
+    $('playerCount').click();
+  };
+  $('remoteReset').onclick=()=>{
+    if(!state?.isController)return;
+    const text=state.mode==='undercover'?'ยกเลิกรอบนี้และเก็บคะแนนสะสมไว้?':
+      state.mode==='spy'?'รีเซ็ตเกมและกลับห้องรอโดยเก็บคะแนนสะสมไว้?':
+      'รีเซ็ตเกมและกลับห้องรอ? คะแนน/ไพ่ของรอบนี้จะถูกล้าง';
+    if(!confirm(text))return;
+    $('remoteMenu').close();
+    send(state.mode==='spy'?'spyCancel':'reset');
+  };
   function render(s){
     roomMusicUI.sync(s,session);
     if(s.deadline)clockEnd=performance.now()+s.deadline-s.serverNow;
     if(s.presence)presence=s.presence;
-    if(state?.version===s.version && state.code===s.code){
+    if(s.settingsRevision!==undefined)settingsRevision=s.settingsRevision;
+    const controlChanged=Boolean(state?.isController)!==Boolean(s.isController) || state?.controllerName!==s.controllerName;
+    const settingsChanged=state?.settingsRevision!==s.settingsRevision;
+    if(state?.version===s.version && state.code===s.code && !controlChanged && !settingsChanged){
       if(s.presence && $('managePlayers').open)listPlayers();
       return;
     }
+    const screen=s.you===-1, canControl=screen||!!s.isController;
     const changed=state?.mode!==s.mode;
-    if(changed){
-      if(state?.mode==='mouse')clearMouse();
-      $('ucBoard').hidden=true;
-      $('ucScores').hidden=true;
-      $('ucScores').open=false;
-      $('ucRanking').replaceChildren();
-      $('ucWhite').checked=false;
-      $('ucSeconds').value=games.undercover.clueSeconds;
-      $('ucVoteSeconds').value=games.undercover.voteSeconds;
-      $('ucRetry').textContent='';
-      if(state){
-        stopEffect();
-        cover();
-        for(const id of ['spyMenu','roundLog','toolMenu'])if($(id).open)$(id).close();
-        $('table').insertBefore($('invite'),$('members'));
-        $('table').className='';
-        names.clear();
-        for(const id of ['spyMenuOpen','spyBoard'])$(id).hidden=true;
-        for(const id of ['roomTitle','members','roomStatus','codeLabel'])$(id).hidden=false;
+    if(changed || controlChanged){
+      if(changed){
+        if(state?.mode==='mouse')clearMouse();
+        $('ucBoard').hidden=true;
+        $('ucScores').hidden=true;
+        $('ucScores').open=false;
+        $('ucRanking').replaceChildren();
+        $('ucWhite').checked=false;
+        $('ucSeconds').value=games.undercover.clueSeconds;
+        $('ucVoteSeconds').value=games.undercover.voteSeconds;
+        $('ucRetry').textContent='';
+        if(state){
+          stopEffect();
+          cover();
+          for(const id of ['spyMenu','roundLog','toolMenu','remoteMenu'])if($(id).open)$(id).close();
+          $('table').insertBefore($('invite'),$('members'));
+          $('table').className='';
+          names.clear();
+          for(const id of ['spyMenuOpen','spyBoard'])$(id).hidden=true;
+          for(const id of ['roomTitle','members','roomStatus','codeLabel'])$(id).hidden=false;
+        }
       }
       $('switchGame').open=false;
       $('gameOptions').replaceChildren();
-      if(s.you===-1){
+      if(canControl){
         for(const target of Object.keys(games)){
           if(target===s.mode)continue;
           const source=document.querySelector('#home [data-game="'+target+'"]');
           const cover=source.querySelector('.art').cloneNode(true);
           cover.setAttribute('aria-hidden','true');
           const button=actionButton('',()=>{
-            if(confirm('เปลี่ยนเป็น '+games[target].title+'? รอบเดิมจะสิ้นสุด คะแนนและประวัติจะถูกล้าง ทุกคนยังอยู่ห้องเดิม'))
+            if(confirm('เปลี่ยนเป็น '+games[target].title+'? รอบเดิมจะสิ้นสุด คะแนนและประวัติจะถูกล้าง ทุกคนยังอยู่ห้องเดิม')){
+              if($('remoteMenu').open)$('remoteMenu').close();
               send('switchGame',false,{mode:target});
+            }
           });
           button.append(cover,source.querySelector('strong').cloneNode(true));
           $('gameOptions').append(button);
         }
       }
+      if(!canControl && $('managePlayers').open)$('managePlayers').close();
     }
-    $('switchGame').hidden=s.you!==-1;
+    $('switchGame').hidden=!screen;
     if(s.hand && (changed || state.hand.length!==s.hand.length))cover();
     const previous=state;
     state=s;
-    $('playerCount').hidden=s.you!==-1;
+    $('playerCount').hidden=!screen;
     $('playerCount').textContent='ผู้เล่น · '+(s.players??s.names).length+' คน ›';
     if($('managePlayers').open)listPlayers();
     $('home').hidden=true;
@@ -1078,20 +1312,23 @@
     $('roomTitle').textContent=games[s.mode].title;
     $('table').classList.toggle('rankTable',s.mode==='ranks' && s.phase==='playing');
     renderRankHolders(s);
-    const showPacks=s.mode==='ranks' && s.phase!=='playing' && (s.display?s.you===-1:s.you===0);
+    const showPacks=s.mode==='ranks' && s.phase!=='playing' && (s.display?canControl:s.you===0);
     $('roomPacks').parentElement.hidden=!showPacks;
     if(showPacks){
-      if(!previous || previous.code!==s.code || previous.mode!==s.mode)$('roomPacks').value=$('localPacks').value;
+      if(s.settings?.deckCount!=null)applyRoomSettings(s);
+      else if(!previous || previous.code!==s.code || previous.mode!==s.mode)$('roomPacks').value=$('localPacks').value;
       $('packTip').hidden=s.names.length<=7;
     }
-    if(s.mode==='mouse')return renderMouse(s,previous);
-    if(s.mode==='undercover')return renderUndercover(s);
-    if(s.mode==='spy')return renderSpy(s);
+    if(canControl && s.phase!=='playing' && s.mode!=='mouse')applyRoomSettings(s);
+    if(s.mode==='mouse'){renderMouse(s,previous);renderRemote(s);return}
+    if(s.mode==='undercover'){renderUndercover(s);renderRemote(s);return}
+    if(s.mode==='spy'){renderSpy(s);renderRemote(s);return}
     $('members').textContent=s.names.map((n,i)=>n+(i===s.you?' (คุณ)':'')+(i===0&&!s.display?' ♛':'')).join('　·　');
     const waiting=s.phase==='waiting',playing=s.phase==='playing';
     $('table').classList.remove('waitingRoom');
+    $('table').classList.toggle('lobbyWaiting',waiting);
     $('table').classList.toggle('started',!waiting);
-    const host=s.display?s.you===-1:s.you===0;
+    const host=s.display?screen:s.you===0;
     const showQR=host && (waiting || s.display);
     $('logOpen').hidden=waiting&&s.you!==-1;
     const count=s.history?.length??s.hand.length;
@@ -1117,6 +1354,7 @@
     renderDisplay(s,changed?null:previous);
     $('peek').disabled=!s.hand.length;
     $('personal').textContent='ไพ่ของฉัน · '+s.hand.length+' ใบ';
+    renderRemote(s);
   }
   function fillLog(){
     if(state.mode==='spy'){
@@ -1180,6 +1418,8 @@
     }
     if($('managePlayers').open)$('managePlayers').close();
     if($('toolMenu').open)$('toolMenu').close();
+    if($('remoteMenu').open)$('remoteMenu').close();
+    restoreRemoteNodes();
     if(state?.mode==='spy'){
       $('spyMenu').close();
       $('spyMenuOpen').hidden=true;
@@ -1197,7 +1437,9 @@
       if(session && savedPlayer()?.token===session.token)localStorage.removeItem(key);
     }catch{}
     session=state=null;
+    settingsRevision=undefined;
     presence=[];
+    $('remoteOpen').hidden=true;
     showResume();
     $('invite').hidden=true;
     $('joinCode').value='';
@@ -1228,10 +1470,10 @@
     }
     busy=action;
     try{
-      const payload=session?{...session,musicRevision:roomMusicUI.revision,version:state?.version}:{mode,display,name:$('nickname').value,code:$('joinCode').value.trim().toUpperCase()};
+      const payload=session?{...session,musicRevision:roomMusicUI.revision,settingsRevision,version:state?.version}:{mode,display,name:$('nickname').value,code:$('joinCode').value.trim().toUpperCase()};
       if(action==='start' && state?.mode==='ranks')payload.deckCount=Number($('roomPacks').value);
       if(action==='state' && state)payload.since=state.version;
-      if(!state || state.you===-1)payload.presence=true;
+      if(!state || state.you===-1 || (state.isController && $('managePlayers').open))payload.presence=true;
       if(state?.mode==='mouse'){
         payload.roundId=state.roundId;
         if(action==='start'){
@@ -1353,6 +1595,27 @@
     $('joinCode').value=code;
     send('join');
   };
+  $('roomPacks').onchange=()=>{
+    if(state?.display && state.mode==='ranks')pushSettings({deckCount:Number($('roomPacks').value)});
+  };
+  $('spyMinutes').onchange=()=>{
+    const v=Number($('spyMinutes').value);
+    if(Number.isFinite(v)&&v>=0.5&&v<=60)pushSettings({durationMinutes:v});
+  };
+  $('spyVoteMinutes').onchange=()=>{
+    const v=Number($('spyVoteMinutes').value);
+    if(Number.isFinite(v)&&v>=0.1&&v<=10)pushSettings({voteMinutes:v});
+  };
+  $('ucSeconds').onchange=()=>{
+    const v=$('ucSeconds').valueAsNumber;
+    if(Number.isInteger(v)&&v>=1&&v<=300)pushSettings({clueSeconds:v});
+  };
+  $('ucVoteSeconds').onchange=()=>{
+    const v=$('ucVoteSeconds').valueAsNumber;
+    if(Number.isInteger(v)&&v>=1&&v<=300)pushSettings({voteSeconds:v});
+  };
+  $('mouseSeconds').onchange=()=>sendMouseSettings();
+  $('mouseVoteSeconds').onchange=()=>sendMouseSettings();
   for(const [id,action] of Object.entries({begin:'start',take:'draw'}))
     $(id).onclick=()=>send(action);
   $('depart').onclick=()=>{

@@ -1,11 +1,11 @@
 // Queue updates are independent of game versions and turn changes.
 window.roomMusicUI=(()=>{
-  let session,host,revision,track,player;
+  let session,host,canControl,revision,track,player,remotePlaying=false,remoteAmbience=true;
   const message=$('musicMessage');
   const toggle=$('playTrack'),queue=$('musicQueue');
   function playback(label,disabled=false){
     if(video && !disabled)queue.classList.toggle('withVideo',label==='พักเพลง'||label==='เล่นเพลง');
-    ambience.queuePlaying(label==='พักเพลง');
+    if(host)ambience.queuePlaying(label==='พักเพลง');
     toggle.title=label;
     toggle.setAttribute('aria-label',label);
     toggle.classList.toggle('playing',label==='พักเพลง');
@@ -117,9 +117,26 @@ window.roomMusicUI=(()=>{
       message.textContent=error.name==='NotAllowedError'?'แตะเล่นเพลงอีกครั้ง':'เปิดไฟล์เสียงไม่ได้ ตรวจลิงก์หรือข้ามเพลง';
     }
   }
+  function syncRemoteMusic(list,canGoBack){
+    const title=list[0]?.title||'';
+    if($('remoteTrack'))$('remoteTrack').textContent=title?'กำลังเล่น: '+title:'ยังไม่มีเพลงในคิว';
+    if($('remotePrev'))$('remotePrev').disabled=!canGoBack||list.length>=50;
+    if($('remoteSkip'))$('remoteSkip').disabled=!list.length;
+    if($('remotePlay')){
+      const isPlaying=remotePlaying&&list.length>0;
+      $('remotePlay').disabled=!list.length;
+      $('remotePlay').classList.toggle('playing',isPlaying);
+      if($('remotePlayLabel'))$('remotePlayLabel').textContent=isPlaying?'พัก':'เล่น';
+    }
+    if($('remoteAmbience'))$('remoteAmbience').textContent=remoteAmbience?'ปิดเพลงบรรยากาศ':'เปิดเพลงบรรยากาศ';
+  }
   function update(music){
     if(!music||music.revision<=revision)return;
     revision=music.revision;
+    remotePlaying=!!music.playing;
+    if(typeof music.ambienceEnabled==='boolean')remoteAmbience=music.ambienceEnabled;
+    if(host)ambience.setEnabled(remoteAmbience);
+    $('roomAmbience').textContent=remoteAmbience?'ปิดเพลงบรรยากาศ':'เปิดเพลงบรรยากาศ';
     const list=music.tracks;
     const title=list[0]?.title||'';
     const label=$('musicLabel');
@@ -142,13 +159,29 @@ window.roomMusicUI=(()=>{
       row.append(name,' · '+item.by);
       return row;
     }));
-    if(track?.key===list[0]?.key)return;
-    const continuing=(player && (!player.paused||player.ended)) ||
-      (video && [YT.PlayerState.PLAYING,YT.PlayerState.ENDED].includes(video.getPlayerState?.()));
-    track=list[0];
-    closePlayer();
-    message.textContent='';
-    if(continuing && track)play();
+    syncRemoteMusic(list,music.canGoBack);
+    const changed=track?.key!==list[0]?.key;
+    if(!host){
+      track=list[0];
+      playback(remotePlaying && track?'พักเพลง':'เล่นเพลง');
+      return;
+    }
+    if(changed){
+      const continuing=(player && (!player.paused||player.ended)) ||
+        (video && [YT.PlayerState.PLAYING,YT.PlayerState.ENDED].includes(video.getPlayerState?.()));
+      track=list[0];
+      closePlayer();
+      message.textContent='';
+      if((continuing || remotePlaying) && track)play();
+      return;
+    }
+    if(!track)return;
+    const isPlaying=(video && video.getPlayerState?.()===YT.PlayerState.PLAYING) || (player && !player.paused);
+    if(remotePlaying && !isPlaying)play();
+    else if(!remotePlaying && isPlaying){
+      if(video)video.pauseVideo?.();
+      else player?.pause();
+    }
   }
   async function send(action,fields){
     const current=session;
@@ -173,36 +206,66 @@ window.roomMusicUI=(()=>{
     button.disabled=false;
   };
   toggle.onclick=()=>{
-    if(!host||!track)return;
-    if(video && video.getPlayerState?.()===YT.PlayerState.PLAYING)video.pauseVideo();
-    else if(player && !player.paused)player.pause();
-    else play();
+    if(!canControl||!track)return;
+    if(host){
+      const pausing=(video && video.getPlayerState?.()===YT.PlayerState.PLAYING) || (player && !player.paused);
+      if(pausing){
+        if(video)video.pauseVideo();
+        else player.pause();
+      }else play();
+      send('setMusicPlayback',{playing:!pausing});
+      return;
+    }
+    send('setMusicPlayback',{playing:!remotePlaying});
+  };
+  $('roomAmbience').onclick=()=>{
+    if(!canControl)return;
+    const next=!remoteAmbience;
+    if(host){
+      ambience.unlock();
+      ambience.setEnabled(next);
+    }
+    send('setAmbience',{enabled:next});
   };
   $('previousTrack').onclick=()=>send('previousTrack',{musicRevision:revision});
   $('skipTrack').onclick=()=>{if(track)send('skipTrack',{key:track.key})};
+  if($('remotePrev'))$('remotePrev').onclick=()=>$('previousTrack').click();
+  if($('remotePlay'))$('remotePlay').onclick=()=>toggle.click();
+  if($('remoteSkip'))$('remoteSkip').onclick=()=>$('skipTrack').click();
+  if($('remoteAmbience'))$('remoteAmbience').onclick=()=>$('roomAmbience').click();
   return {
     get revision(){return revision},
     sync(s,current){
       const owner=s.display?s.you===-1:s.you===0;
       const playing=owner&&s.phase==='playing';
+      const control=s.display && (s.you===-1 || !!s.isController);
       $('privateAmbience').hidden=!playing||s.display;
-      $('roomAmbience').hidden=!playing||!s.display;
+      $('roomAmbience').hidden=!(s.display && s.you===-1 && playing);
       ambience.setMode(playing?s.mode:null);
       $('roomMusic').hidden=!s.display;
       if(!s.display)return;
       session=current;
       host=s.you===-1;
+      const controlChanged=canControl!==control;
+      canControl=control;
+      if(controlChanged){
+        $('musicControls').hidden=!host;
+        if(!host)playback(remotePlaying && track?'พักเพลง':'เล่นเพลง');
+      }
       update(s.music);
     },
     clear(){
       ambience.setMode(null);
       session=track=revision=undefined;
-      host=false;
+      host=canControl=false;
+      remotePlaying=false;
+      remoteAmbience=true;
       closePlayer();
       $('roomMusic').hidden=true;
       expand(false);
       $('musicLink').value=message.textContent='';
       $('tracks').replaceChildren();
+      syncRemoteMusic([],false);
     }
   };
 })();

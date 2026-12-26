@@ -438,10 +438,10 @@ test('spy room API authenticates QR joins, turns, guesses, restart and disconnec
   const c=await join('C');
   const players=[a,b,c];
   const waiting=await api('state',host);
-  await api('start',{...a,you:-1,display:true,...stamp(waiting)},403);
+  await api('start',{...b,you:-1,display:true,...stamp(waiting)},403);
   const preview=await api('start',{...host,...stamp(waiting),durationMinutes:3});
   assert.equal(preview.deadline,null);
-  await api('spyStartTimer',{...a,...stamp(preview)},403);
+  await api('spyStartTimer',{...b,...stamp(preview)},403);
   const started=await api('spyStartTimer',{...host,...stamp(preview)});
   assert.ok(started.deadline>started.serverNow && started.deadline-started.serverNow<=180000);
   assert.equal(started.private,undefined);
@@ -641,7 +641,7 @@ test('iPad waits for the current phone, shows only its reveal, and passes all 60
 
   }
   const lobby=await api('state',ipad);
-  await api('start',{...phones[0],version:lobby.version},400);
+  await api('start',{...phones[1],version:lobby.version},400);
   let s=await api('start',{...ipad,version:lobby.version});
   const seen=new Set();
   for(let k=0;k<60;k++){
@@ -753,7 +753,7 @@ test('only display can switch games, retaining seats and invalidating old comman
   }
   let s=await api('state',host);
   const version=s.version;
-  await api('switchGame',{...players[0],mode:'spy',version},403);
+  await api('switchGame',{...players[1],mode:'spy',version},403);
   await api('switchGame',{...host,mode:'unknown',version},400);
   for(const mode of ['spy','choice','party']){
     const old=s.version;
@@ -782,6 +782,7 @@ test('direct audio links persist across games without consuming a game version',
   const host={code,token};
   const joined=await api('join',{code,name:'A'});
   const phone={code,token:joined.token};
+  const guest={code,token:(await api('join',{code,name:'B'})).token};
   const id='song';
   for(const link of ['https://youtube.com.example/watch?v='+id,'https://youtu.be/bad','http://example.com/song.mp3','https://example.com/video.mp4','https://user:pass@example.com/a.mp3','javascript:alert(1)'])
     await api('addTrack',{...phone,link},400);
@@ -789,13 +790,13 @@ test('direct audio links persist across games without consuming a game version',
   for(const link of ['https://example.com/song.mp3','https://example.com/song.m4a','https://example.com/song.ogg'])
     await api('addTrack',{...phone,link});
   const {music,version}=await api('state',host);
-  assert.equal(version,joined.version);
+  assert.equal(version,joined.version+1);
   assert.equal(music.tracks.length,3);
   assert.deepEqual(music.tracks[0],{key:1,url:'https://example.com/song.mp3',title:id,by:'A'});
   assert.equal((await api('state',{...phone,musicRevision:music.revision})).music,undefined);
   const switched=await api('switchGame',{...host,version,mode:'spy'});
   assert.deepEqual(switched.music,music);
-  await api('skipTrack',{...phone,key:1},403);
+  await api('skipTrack',{...guest,key:1},403);
   await api('skipTrack',{...host,key:1});
   await api('skipTrack',{...host,key:1},409);
   assert.equal((await api('state',phone)).music.tracks[0].key,2);
@@ -816,11 +817,12 @@ test('only the display can restore previous tracks and stale skips cannot advanc
   const {code,token}=await api('create',{mode:'spy',display:true});
   const host={code,token};
   const phone={code,token:(await api('join',{code,name:'A'})).token};
+  const guest={code,token:(await api('join',{code,name:'B'})).token};
   const ids=['abcdefghijk','12345678901'];
   for(const id of ids)await api('addTrack',{...phone,link:'https://example.com/'+id+'.mp3'});
   const skipped=await api('skipTrack',{...host,key:1});
   const musicRevision=skipped.music.revision;
-  await api('previousTrack',{...phone,musicRevision},403);
+  await api('previousTrack',{...guest,musicRevision},403);
   const restored=await api('previousTrack',{...host,musicRevision});
   assert.deepEqual(restored.music.tracks.map(t=>t.title),ids);
   assert.equal(restored.music.canGoBack,false);
@@ -1264,9 +1266,9 @@ async function undercoverTable(size){
   return {host,phones,join,state,send,elect};
 }
 
-test('Undercover API accepts clue time only from the display at start',async()=>{
+test('Undercover API accepts clue time only from the display or controller at start',async()=>{
   const {host,phones,send,state}=await undercoverTable(3);
-  await send('start',phones.values().next().value,{clueSeconds:30},403);
+  await send('start',phones.get('p2'),{clueSeconds:30},403);
   await send('start',host,{clueSeconds:301},400);
   await send('start',host,{clueSeconds:30});
   const s=await send('startClues',host,{clueSeconds:1});
@@ -1278,9 +1280,10 @@ test('Undercover API authenticates the roster and isolates words, votes and obse
   await api('create',{mode:'undercover',name:'A'},400);
   const {host,phones,join,state,send,elect}=await undercoverTable(5);
   const first=phones.get('p1');
+  const second=phones.get('p2');
   await api('state',{...host,token:'invalid'},403);
   await api('invite',first,403);
-  await send('start',first,{you:-1,display:true},403);
+  await send('start',second,{you:-1,display:true},403);
   const preview=await send('start');
   assert.equal(preview.mode,'undercover');
   assert.equal(preview.you,-1);
@@ -1293,8 +1296,8 @@ test('Undercover API authenticates the roster and isolates words, votes and obse
     const {word}=view.private;
     assert.ok(word);
     words.set(id,word);
-    const {private:mine,you,serverNow,...shared}=view;
-    const {you:screen,serverNow:time,...publicView}=preview;
+    const {private:mine,you,serverNow,isController,settings,...shared}=view;
+    const {you:screen,serverNow:time,isController:hostCtrl,settings:hostSettings,...publicView}=preview;
     assert.deepEqual(shared,publicView);
     assert.deepEqual(mine,{word,canVote:false});
     assert.ok(!JSON.stringify(preview).includes(word));
@@ -1336,9 +1339,10 @@ test('Undercover API handles White, cancellation, removal and reset permissions'
   const white=views.find(v=>v.private.word===null);
   const majority=views.find(v=>views.filter(u=>u.private.word===v.private.word).length===3);
   const phone=phones.get(white.you);
+  const nonController=phones.get(white.you==='p1'?'p2':white.you);
   const late=await join('ใหม่');
-  await send('reset',phone,{},403);
-  await send('removePlayer',phone,{targetName:'ใหม่'},403);
+  await send('reset',nonController,{},403);
+  await send('removePlayer',nonController,{targetName:'ใหม่'},403);
   await send('removePlayer',host,{targetName:'ใหม่',version:start.version},409);
   assert.equal((await send('removePlayer',host,{targetName:'ใหม่'})).stage,'preview');
   await api('state',late,403);
@@ -1366,9 +1370,10 @@ test('Undercover API handles White, cancellation, removal and reset permissions'
 test('Undercover switches both ways with every other mode without changing seats, QR or music',async()=>{
   const {host,phones,send,state}=await undercoverTable(3);
   const first=phones.get('p1');
+  const second=phones.get('p2');
   const {music}=await api('addTrack',{...first,link:'https://example.org/song.mp3'});
   const invite=await api('invite',host);
-  await send('switchGame',first,{mode:'party'},403);
+  await send('switchGame',second,{mode:'party'},403);
   for(const mode of ['party','choice','spy']){
     const before=await send('start');
     const next=await send('switchGame',host,{mode});
@@ -1429,7 +1434,7 @@ test('mouse room authenticates and seals a letter across timed wake windows',asy
   }
   const stamp=s=>({roundId:s.roundId,version:s.version});
   let s=await api('state',host);
-  await api('start',{...phones[0],...stamp(s)},403);
+  await api('start',{...phones[1],...stamp(s)},403);
   s=await api('start',{...host,...stamp(s)});
   assert.equal(s.private,undefined);
   time+=60000;
@@ -1438,7 +1443,7 @@ test('mouse room authenticates and seals a letter across timed wake windows',asy
   assert.ok(card.hour>=1 && card.hour<=6);
   assert.equal(card.canTake,false);
   assert.equal(card.letter,null);
-  await api('startNight',{...phones[0],...stamp(s)},403);
+  await api('startNight',{...phones[1],...stamp(s)},403);
   s=await api('startNight',{...host,...stamp(s)});
   time+=3999;
   assert.equal((await api('state',host)).stage,'sleep');
@@ -1727,8 +1732,9 @@ test('display presence follows authenticated polls, never changes turn or grants
     const {code,token}=await api('create',{mode,display:true});
     const host={code,token,presence:true,musicRevision:0};
     const a=await api('join',{code,name:'A'});
-    const phone={code,token:a.token,musicRevision:0,presence:true};
-    const {version}=await api('join',{code,name:'B'});
+    const b=await api('join',{code,name:'B'});
+    const version=b.version;
+    const phone={code,token:b.token,musicRevision:0,presence:true};
     const query={...host,since:version};
     assert.deepEqual((await api('state',query)).presence,[0,0]);
     time+=10000;
@@ -1739,12 +1745,12 @@ test('display presence follows authenticated polls, never changes turn or grants
     assert.equal(minimal.unchanged,true);
     assert.equal(minimal.presence,undefined);
     assert.ok(JSON.stringify(minimal).length<64);
-    assert.deepEqual((await api('state',query)).presence,[0,2]);
+    assert.deepEqual((await api('state',query)).presence,[2,0]);
     const resumed=await api('state',phone);
-    assert.equal(resumed.you,a.you);
+    assert.equal(resumed.you,b.you);
     assert.equal(resumed.version,version);
     assert.equal(resumed.presence,undefined);
-    await api('removePlayer',{...host,version,targetName:'A'});
+    await api('removePlayer',{...host,version,targetName:'B'});
     await api('state',{...phone,since:version+1},403);
     await api('leave',host);
   }
@@ -1859,7 +1865,7 @@ test('mouse display resets an active vote, preserves seats and rejects an earlie
   await api('takeCheese',{...phones[i],...stamp(await api('state',host))});
   now+=60000;
   const vote=await command('startVote');
-  await api('reset',{...phones[0],...stamp(vote)},403);
+  await api('reset',{...phones[1],...stamp(vote)},403);
   await api('vote',{...phones[0],...stamp(vote),targetId:phones[1].id});
   await api('reset',{...host,...stamp(vote)},409);
   const waiting=await command('reset');
@@ -2001,7 +2007,7 @@ test('ไพ่สั่งวง · eight phones draw two complete decks, host 
   for(let i=0;i<8;i++)phones.push({code,token:(await api('join',{code,name:'P'+i})).token});
   const {version}=await api('state',host);
   for(const deckCount of [0,-1,1.5,5,'2',null])await api('start',{...host,version,deckCount},400);
-  await api('start',{...phones[0],version,deckCount:2},400);
+  await api('start',{...phones[1],version,deckCount:2},400);
   let s=await api('start',{...host,version,deckCount:2});
   const counts=Array(52).fill(0);
   for(let i=0;i<104;i++){
@@ -2161,4 +2167,129 @@ test('guard selects once before night and privately learns about either wake at 
       assert.equal(g.state(id).private?.watchedName,undefined);
     }
   }
+});
+
+test('first phone gets display controller authority, transfers on leave, and display can reassign or revoke it',async()=>{
+  const created=await api('create',{mode:'ranks',display:true});
+  const host={code:created.code,token:created.token};
+  assert.equal(created.controllerName,null);
+  assert.equal(created.isController,false);
+  const p1=await api('join',{code:host.code,name:'A'});
+  const p2=await api('join',{code:host.code,name:'B'});
+  const p3=await api('join',{code:host.code,name:'C'});
+  const a={code:host.code,token:p1.token},b={code:host.code,token:p2.token},c={code:host.code,token:p3.token};
+  assert.equal(p1.isController,true);
+  assert.equal(p1.controllerName,'A');
+  assert.equal(p2.isController,false);
+  assert.equal(p2.controllerName,'A');
+  // Controller cannot reassign or revoke permissions.
+  await api('setController',{...a,version:p3.version,targetName:'B'},403);
+  // Display reassigns controller to B.
+  let s=await api('setController',{...host,version:p3.version,targetName:'B'});
+  assert.equal(s.controllerName,'B');
+  assert.equal((await api('state',a)).isController,false);
+  assert.equal((await api('state',b)).isController,true);
+  // Display revokes controller completely: joining or leaving must not auto-grant.
+  s=await api('setController',{...host,version:s.version,targetName:null});
+  assert.equal(s.controllerName,null);
+  assert.equal((await api('state',b)).isController,false);
+  await api('updateSettings',{...a,settings:{deckCount:2}},403);
+  await api('updateSettings',{...b,settings:{deckCount:2}},403);
+  const p4=await api('join',{code:host.code,name:'D'});
+  assert.equal(p4.isController,false);
+  assert.equal(p4.controllerName,null);
+  // Display assigns A again; when A leaves, room stays open and authority transfers to B.
+  s=await api('setController',{...host,version:p4.version,targetName:'A'});
+  assert.equal(s.controllerName,'A');
+  await api('leave',a);
+  const afterLeave=await api('state',host);
+  assert.equal(afterLeave.controllerName,'B');
+  assert.equal((await api('state',b)).isController,true);
+  // Switching games keeps the controller intact.
+  const switched=await api('switchGame',{...b,version:afterLeave.version,mode:'spy'});
+  assert.equal(switched.mode,'spy');
+  assert.equal(switched.isController,true);
+  assert.equal(switched.controllerName,'B');
+  assert.equal(switched.history.length,0);
+  await api('leave',host);
+});
+
+test('controller phone syncs settings, controls games and music, without leaking private or display-only data',async()=>{
+  const created=await api('create',{mode:'ranks',display:true});
+  const host={code:created.code,token:created.token};
+  const p1=await api('join',{code:host.code,name:'Ctrl'});
+  const p2=await api('join',{code:host.code,name:'Guest'});
+  const p3=await api('join',{code:host.code,name:'Three'});
+  const ctrl={code:host.code,token:p1.token};
+  const guest={code:host.code,token:p2.token};
+  // Ranks settings sync and start from controller phone.
+  await api('updateSettings',{...guest,settings:{deckCount:2}},403);
+  await api('updateSettings',{...ctrl,settings:{deckCount:9}},400);
+  const updatedRanks=await api('updateSettings',{...ctrl,settings:{deckCount:2}});
+  assert.equal(updatedRanks.settings.deckCount,2);
+  assert.equal((await api('state',host)).settings.deckCount,2);
+  let s=await api('state',ctrl);
+  const startedRanks=await api('start',{...ctrl,version:s.version});
+  assert.equal(startedRanks.phase,'playing');
+  assert.equal(startedRanks.leftCount,104);
+  assert.equal(startedRanks.history,undefined);
+  assert.equal(startedRanks.holders,undefined);
+  await api('updateSettings',{...ctrl,settings:{deckCount:3}},400);
+  // Controller cannot kick itself, but can kick another player and inspect presence.
+  await api('removePlayer',{...ctrl,version:startedRanks.version,targetName:'Ctrl'},400);
+  assert.equal((await api('state',{...ctrl,presence:true})).presence.length,3);
+  // Music & ambience remote control from controller phone.
+  await api('addTrack',{...guest,link:'https://example.com/a.mp3'});
+  await api('addTrack',{...guest,link:'https://example.com/b.mp3'});
+  await api('setMusicPlayback',{...guest,playing:true},403);
+  await api('setAmbience',{...guest,enabled:false},403);
+  const playRes=await api('setMusicPlayback',{...ctrl,playing:true});
+  assert.equal(playRes.music.playing,true);
+  const ambRes=await api('setAmbience',{...ctrl,enabled:false});
+  assert.equal(ambRes.music.ambienceEnabled,false);
+  const skipRes=await api('skipTrack',{...ctrl,key:playRes.music.tracks[0].key});
+  assert.equal(skipRes.music.tracks[0].title,'b');
+  const prevRes=await api('previousTrack',{...ctrl,musicRevision:skipRes.music.revision});
+  assert.equal(prevRes.music.tracks[0].title,'a');
+  const hostMusic=(await api('state',host)).music;
+  assert.equal(hostMusic.playing,true);
+  assert.equal(hostMusic.ambienceEnabled,false);
+  // Switch to Spyfall, sync settings, start, start timer and cancel from controller phone.
+  s=await api('switchGame',{...ctrl,version:startedRanks.version,mode:'spy'});
+  await api('updateSettings',{...ctrl,settings:{durationMinutes:5,voteMinutes:1}});
+  assert.deepEqual((await api('state',host)).settings,{durationMinutes:5,voteMinutes:1});
+  const spyPreview=await api('start',{...ctrl,version:s.version,roundId:s.roundId});
+  assert.equal(spyPreview.stage,'preview');
+  assert.equal(spyPreview.durationMinutes,5);
+  assert.equal(spyPreview.voteMinutes,1);
+  assert.ok(spyPreview.private);
+  assert.ok(!JSON.stringify(spyPreview).includes(p2.token));
+  const spyTimed=await api('spyStartTimer',{...ctrl,version:spyPreview.version,roundId:spyPreview.roundId});
+  assert.equal(spyTimed.stage,'asking');
+  const spyReset=await api('reset',{...ctrl,version:spyTimed.version,roundId:spyTimed.roundId});
+  assert.equal(spyReset.phase,'waiting');
+  // Switch to Undercover, sync settings, start, startClues and reset from controller phone.
+  s=await api('switchGame',{...ctrl,version:spyReset.version,mode:'undercover'});
+  await api('updateSettings',{...ctrl,settings:{clueSeconds:25,voteSeconds:45,withWhite:false}});
+  const ucPreview=await api('start',{...ctrl,version:s.version,roundId:s.roundId});
+  assert.equal(ucPreview.clueSeconds,25);
+  assert.equal(ucPreview.voteSeconds,45);
+  assert.ok(ucPreview.private?.word);
+  const ucClue=await api('startClues',{...ctrl,version:ucPreview.version,roundId:ucPreview.roundId});
+  assert.equal(ucClue.stage,'clue');
+  const ucReset=await api('reset',{...ctrl,version:ucClue.version,roundId:ucClue.roundId});
+  assert.equal(ucReset.phase,'waiting');
+  // Switch to Cheese Thief with 5 players, sync settings, start and startNight from controller phone.
+  s=await api('switchGame',{...ctrl,version:ucReset.version,mode:'mouse'});
+  await api('join',{code:host.code,name:'Four'});
+  const p5=await api('join',{code:host.code,name:'Five'});
+  await api('updateSettings',{...ctrl,settings:{hourSeconds:15,voteSeconds:45,readerCount:1,sleepyCount:0,guardCount:1,accompliceLimit:1}});
+  const mousePreview=await api('start',{...ctrl,version:p5.version,roundId:s.roundId});
+  assert.equal(mousePreview.stage,'preview');
+  assert.equal(mousePreview.hourSeconds,15);
+  assert.equal(mousePreview.voteSeconds,45);
+  assert.ok(mousePreview.private?.hour>=1);
+  const mouseSleep=await api('startNight',{...ctrl,version:mousePreview.version,roundId:mousePreview.roundId});
+  assert.equal(mouseSleep.stage,'sleep');
+  await api('leave',host);
 });
