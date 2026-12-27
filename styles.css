@@ -904,3 +904,23 @@ body:has(#table.dmTable) .snow{display:none}
   .dmPlaying.dmDiscussion #dmVictimName{margin:0;font-size:16px}
   .dmPlaying.dmDiscussion #dmVictimName mark{font-size:23px}
 }
+
+/* คู่มือตัวละครเบาะแสมรณะ */
+#dlg:has(.dmManual){background:#091323;border:1px solid #bc9047;color:#ffe3a8}
+.dmManual{text-align:left;--team:#95def6}
+.dmManual h2{text-align:center;color:#ffe3a8;margin:0 0 10px}
+.dmManual nav{position:sticky;top:0;display:flex;gap:5px;background:#091323;padding:8px 0;z-index:1}
+.dmManual nav button{flex:1;padding:6px 2px;min-height:44px;font-size:clamp(13px,3.6vw,16px);font-weight:700}
+.dmManual nav [aria-pressed=true]{background:#ffda89;color:#101829}
+.dmManual .assassins{--team:#ffa08b}
+.dmGoal{text-align:center;margin:8px 0 16px;font-size:.95rem}
+.dmGoal b{color:var(--team);margin-right:4px}
+.dmCast{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}
+.dmCast article{flex:0 0 100%}
+@media(min-width:760px){.dmCast article{flex-basis:calc(50% - 6px)}}
+.dmCast article>div{min-width:0;overflow-wrap:anywhere;padding-top:clamp(6px,2vw,24px)}
+.dmCast article{display:grid;grid-template-columns:clamp(78px,23vw,104px) minmax(0,1fr);align-items:start;gap:clamp(10px,2vw,18px);padding:10px;background:#111f33;border:1px solid #ffffff20;border-radius:14px}
+.dmCast img{width:100%;aspect-ratio:2/3;object-fit:contain;height:auto;border-radius:8px;box-shadow:0 3px 10px #0005}
+.dmCast h3{color:var(--team);font-size:clamp(17px,4vw,21px);line-height:1.35;margin:0 0 6px}
+.dmCast p,.dmHow p{font-size:clamp(14px,3.8vw,16px);line-height:1.55}
+.dmHow p{padding:14px 0;border-bottom:1px solid #ffffff20}

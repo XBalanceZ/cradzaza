@@ -272,7 +272,35 @@ document.querySelectorAll('.leave').forEach(btn=>btn.onclick=()=>{
   modal('<h2>กลับไปเลือกเกม?</h2><p>ประวัติรอบนี้จะหายไป</p><button class="main" id="leaveNow">กลับหน้าเลือกเกม</button>');
   $('leaveNow').onclick=()=>{$('dlg').close();leaveGame()};
 });
+function showDmRules(game){
+  const factions=[
+    ['ฝ่ายประชาชน','ไม่มีฆาตกรที่ลงมือได้เหลืออยู่',false],
+    ['ฝ่ายฆาตกร','เหลือสมาชิกอย่างน้อยเท่าฝ่ายประชาชน โดยยังมีฆาตกรที่ลงมือได้',true]
+  ];
+  const roles=Object.entries({civilian:'สามัญชน',...game.roles});
+  const panels=factions.map(([label,goal,killer])=>{
+    const cards=roles.filter(([id])=>Object.hasOwn(game.killers,id)===killer)
+      .map(([id,name])=>`<article><img src="output/imagegen/dm/roles/${id}.webp" alt="" width="100" height="150">
+        <div><h3>${name}</h3><p>${game.abilities[id]}</p></div></article>`).join('');
+    return `<section aria-label="${label}" class="${killer?'assassins':'citizens'}">
+      <p class="dmGoal"><b>ชนะเมื่อ</b> ${goal}</p><div class="dmCast">${cards}</div></section>`;
+  });
+  panels.push(`<section aria-label="วิธีเล่น" class="dmHow">${game.rules}</section>`);
+  const labels=[...factions.map(([label])=>label),'วิธีเล่น'];
+  modal(`<div class="gameGuide dmManual"><h2>${game.title}</h2>
+    <nav aria-label="กติกาเกม">${labels.map((label,i)=>`<button aria-pressed="${i===0}">${label}</button>`).join('')}</nav>
+    ${panels.join('')}</div>`);
+  const body=$('dbody'), buttons=body.querySelectorAll('nav button'), sections=body.querySelectorAll('section');
+  function select(index){
+    buttons.forEach((button,i)=>button.setAttribute('aria-pressed',String(index===i)));
+    sections.forEach((section,i)=>section.hidden=index!==i);
+    body.scrollTop=0;
+  }
+  buttons.forEach((button,i)=>button.onclick=()=>select(i));
+  select(0);
+}
 function showRules(game){
+  if(game===games.dm)return showDmRules(game);
   const content=Array.isArray(game.rules)?game.rules.join(''):game.rules;
   modal('<div class="gameGuide"><h2>'+game.title+'</h2>'+content+'</div>');
   $('dbody').scrollTop=0;
