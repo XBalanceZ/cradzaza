@@ -62,7 +62,7 @@ const ambience=(()=>{
   }
   for(const event of ['play','pause','ended','emptied','error'])voice?.addEventListener(event,mixVoice);
   function synth(theme){
-    if(!context)return;
+    if(!context||!theme)return;
     bus=context.createGain();
     bus.gain.value=musicLevel();
     bus.connect(context.destination);

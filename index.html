@@ -67,7 +67,7 @@
 
         @media(max-width:700px), (max-height:500px) and (pointer:coarse) {
             #remoteOpen {
-                top: calc(61px + env(safe-area-inset-top, 0px));
+                top: calc(9px + env(safe-area-inset-top, 0px));
                 right: calc(66px + env(safe-area-inset-right, 0px))
             }
         }
@@ -513,6 +513,9 @@
                 <button data-game="mouse" aria-pressed="false">
                     <span class="art mouseArt" aria-hidden="true"></span>
                     <strong>Cheese Thief</strong>5 คนขึ้นไป · จอกลาง + มือถือ</button>
+                <button data-game="dm" aria-pressed="false">
+                    <span class="art dmArt" aria-hidden="true"></span>
+                    <strong>เบาะแสมรณะ</strong>4–30 คน · จอกลาง + มือถือ</button>
                 <button data-game="ranks" aria-pressed="false">
                     <span class="art choice rankArt" aria-hidden="true"><i>A♠</i><i>K♥</i></span>
                     <strong>ไพ่สั่งวง</strong>จั่วแล้วทำตามหน้าไพ่ · 52 ใบต่อสำรับ</button>
@@ -624,6 +627,75 @@
                 </button>
                 <button class="main" id="pass" hidden>ส่งคิวถัดไป →</button>
             </div>
+            <button id="dmAudioHint" type="button" hidden>แตะเพื่อเล่นเสียงนำเกม</button>
+            <section id="dmGuide" hidden>
+                <h2 id="dmPreviewHeading">ดูการ์ดบนมือถือ</h2>
+                <p id="dmNarration" role="status"></p>
+                <div id="dmPreferences">
+                <div id="dmGuideControls">
+                    <button type="button" id="dmSound" aria-pressed="true">เสียงนำเกม</button>
+                    <button type="button" id="dmReplay">ลองเสียง</button>
+                </div>
+                <label id="dmLeadLabel" hidden>ผู้นำเกม <select id="dmLead"></select></label>
+                <small id="dmLeaderText"></small>
+                </div>
+                <audio id="dmVoice" preload="none"></audio>
+            </section>
+            <section id="dmResult" aria-labelledby="dmWinner" hidden>
+                <div class="dmOutcome">
+                    <small id="dmNights"></small>
+                    <h2 id="dmWinner"></h2>
+                    <p id="dmReason"></p>
+                    <div id="dmSurvivors"></div>
+                </div>
+                <div id="dmResultViews" role="group" aria-label="รายละเอียดผลเกม">
+                    <button type="button" id="dmShowRoles" aria-controls="dmReveal" aria-pressed="true">เฉลยบทบาท</button>
+                    <button type="button" id="dmShowHistory" aria-controls="dmHistory" aria-pressed="false">ประวัติแต่ละคืน</button>
+                </div>
+                <ul id="dmReveal" aria-label="เฉลยบทบาท"></ul>
+                <div id="dmHistory" hidden></div>
+                <button class="main" id="dmReturn" hidden>กลับห้องรอ</button>
+            </section>
+            <section id="dmLobby" hidden>
+                <h2 id="dmTitle">เบาะแสมรณะ</h2>
+                <small id="dmCue"></small>
+                <button type="button" id="dmSleepStart" hidden>ทุกคนพร้อม · สั่งหลับตา</button>
+                <button id="dmInvestigate" class="main" hidden>เปิดหลักฐาน · อภิปราย 3 นาที</button>
+                <div id="dmDiscussion" hidden>
+                    <strong>หลักฐานในคดี</strong>
+                    <time id="dmClock" role="timer" aria-label="เวลาอภิปรายที่เหลือ"></time>
+                    <p id="dmVictimName"></p>
+                    <p id="dmKillers" hidden></p>
+                </div>
+                <div id="dmGrid" hidden></div>
+                <section id="dmBallot" hidden>
+                    <h3 id="dmVoteHeading"></h3>
+                    <p id="dmVoteStatus" role="status"></p>
+                    <div id="dmVoteChoices"></div>
+                </section>
+                <p id="dmReports" hidden></p>
+                <button id="dmSkipDiscussion" type="button" hidden></button>
+                <small id="dmSkipStatus" role="status" hidden></small>
+                <time id="dmKillClock" role="timer" aria-label="เวลาเลือกเหยื่อที่เหลือ" hidden></time>
+                <div id="dmMessage" hidden></div>
+                <button type="button" id="dmPeek" hidden aria-pressed="false">
+                    <img id="dmFace" alt="" width="480" height="720">
+                    <span id="dmNumber" aria-hidden="true" hidden></span>
+                    <span id="dmCaption">แตะดูบทบาทของคุณ</span>
+                </button>
+                <button type="button" id="dmReady" class="main" hidden>พร้อม</button>
+                <div id="dmPanel">
+                    <div id="dmSettings">
+                        <label>เวลาเลือกเหยื่อ<select id="dmKillSeconds"><option value="5">5 วินาที</option><option value="10" selected>10 วินาที</option><option value="15">15 วินาที</option><option value="20">20 วินาที</option><option value="30">30 วินาที</option><option value="60">60 วินาที</option></select></label>
+                        <label>เวลาอภิปราย<select id="dmMinutes"><option value="1">1 นาที</option><option value="2">2 นาที</option><option value="3" selected>3 นาที</option><option value="4">4 นาที</option><option value="5">5 นาที</option><option value="10">10 นาที</option></select></label>
+                        <label>จัดบทบาท<select id="dmMode"><option value="auto">อัตโนมัติ</option><option value="manual">กำหนดเอง</option></select></label>
+                        <small id="dmHint"></small>
+                        <div id="dmRoles"></div>
+                        <div id="dmTotal" role="status"></div>
+                    </div>
+                </div>
+                <button class="main" id="dmStart" type="button" hidden>เริ่มเกม · แจกบทบาท</button>
+            </section>
             <div id="mouseSettings" hidden>
                 <label>เวลาตื่นต่อช่วง<select id="mouseSeconds"></select></label>
                 <label>เวลาโหวต<select id="mouseVoteSeconds"></select></label>
@@ -866,9 +938,12 @@
     <script src="games/spy.js"></script>
     <script src="games/mouse.js"></script>
     <script src="games/undercover.js"></script>
+    <script src="games/dm.js"></script>
     <script src="ambience.js"></script>
     <script src="app.js"></script>
     <script src="music.js"></script>
+    <script src="games/dm-guide.js"></script>
+    <script src="dm-guide-ui.js"></script>
     <script src="online.js"></script>
 </body>
 

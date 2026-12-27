@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="th">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>เบาะแสมรณะ · ตัวอย่างภาพ DM-02</title>
+<link rel="stylesheet" href="../output/imagegen/dm/theme.css">
+<style>
+body{margin:0;background:#091522;color:#fff5de;font-family:system-ui,sans-serif}
+nav{position:fixed;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;background:#091522f5;border:1px solid #fff4;border-radius:26px;padding:3px;white-space:nowrap}
+button{font:inherit;border:0;color:inherit;background:none;padding:8px 15px;cursor:pointer;border-radius:25px;min-height:44px}
+button[aria-pressed=true]{background:#ffdfa5;color:#181410}
+[hidden]{display:none!important}
+figure{margin:0;display:grid;justify-items:center;align-content:center;min-height:100dvh}
+img{width:min(90vw,70dvh);border-radius:16px}
+figcaption{font-size:clamp(24px,4vw,40px);font-weight:bold}
+</style>
+<nav aria-label="ตัวอย่างภาพ"><button aria-pressed="true">ปก</button><button>กลางคืน</button><button>สอบสวน</button></nav>
+<figure><img src="../output/imagegen/dm/cover.webp" alt="นกกระดาษกับด้ายแดงเหนือคลองยามค่ำ"><figcaption>เบาะแสมรณะ</figcaption></figure>
+<main class="dm-scene" hidden>
+<div class="dm-panel">
+<small>เบาะแสมรณะ · รอบที่ ๑</small>
+<h1></h1><time>02:30</time>
+<p>ผู้เล่นในวง</p>
+<div class="dm-names"><span>พิม</span><span>ตะวัน</span><span>ข้าวหอม</span><span>นที</span><span>อิงฟ้า</span><span>มะปราง</span></div>
+</div>
+</main>
+<script>
+const buttons=document.querySelectorAll('button'),scene=document.querySelector('main')
+buttons.forEach((button,i)=>button.onclick=()=>{
+  buttons.forEach(b=>b.setAttribute('aria-pressed',String(b===button)))
+  document.querySelector('figure').hidden=i!==0
+  scene.hidden=i===0
+  scene.dataset.phase=i===1?'night':'investigation'
+  scene.querySelector('h1').textContent=i===1?'ช่วงกลางคืน':'ช่วงสอบสวน'
+})
+</script>
+</html>
