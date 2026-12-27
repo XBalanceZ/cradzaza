@@ -250,8 +250,8 @@
         }
 
         /* Cheese Thief-style settings across all games and remote menu */
-        #table :is(#mouseSettings, #ucDuration, #spyControls),
-        #remoteSettingsSlot :is(#mouseSettings, #ucDuration, #spyControls) {
+        #table :is(#mouseSettings, #ucDuration, #spyControls, #golfSettings),
+        #remoteSettingsSlot :is(#mouseSettings, #ucDuration, #spyControls, #golfSettings) {
             display: grid;
             gap: 8px;
             width: min(100%, 340px);
@@ -259,8 +259,8 @@
             justify-content: stretch
         }
 
-        #table :is(#mouseSettings label, #ucDuration label, .spyTimeSetting, .packPicker),
-        #remoteSettingsSlot :is(#mouseSettings label, #ucDuration label, .spyTimeSetting, .packPicker) {
+        #table :is(#mouseSettings label, #golfSettings label, #ucDuration label, .spyTimeSetting, .packPicker),
+        #remoteSettingsSlot :is(#mouseSettings label, #golfSettings label, #ucDuration label, .spyTimeSetting, .packPicker) {
             display: flex;
             align-items: center;
             justify-content: space-between;
@@ -271,8 +271,8 @@
             text-align: left
         }
 
-        #table :is(#mouseSettings select, #roomPacks, #ucDuration input, #spyMinutes, #spyVoteMinutes),
-        #remoteSettingsSlot :is(#mouseSettings select, #roomPacks, #ucDuration input, #spyMinutes, #spyVoteMinutes) {
+        #table :is(#mouseSettings select, #golfSettings select, #roomPacks, #ucDuration input, #spyMinutes, #spyVoteMinutes),
+        #remoteSettingsSlot :is(#mouseSettings select, #golfSettings select, #roomPacks, #ucDuration input, #spyMinutes, #spyVoteMinutes) {
             font: inherit;
             color: #ffe39d;
             background: #211e2b;
@@ -281,6 +281,1221 @@
             border-radius: 12px;
             min-height: 44px;
             text-align: center
+        }
+
+        /* Minimal 3D Golf cover & full-viewport UI */
+        .golfArt {
+            background: #9dd7fb url("output/imagegen/golf/cover.webp") center/cover no-repeat
+        }
+
+        #golfLocal,
+        #table.golfPlaying #golfBoard {
+            position: fixed;
+            inset: 0;
+            z-index: 2;
+            padding: 0;
+            margin: 0;
+            max-width: none;
+            width: 100%;
+            height: 100dvh;
+            overflow: hidden;
+            background: #8cc9ec
+        }
+
+        #table.golfPlaying {
+            width: 100vw;
+            max-width: none;
+            padding: 0
+        }
+
+        #table.golfPlaying > :not(#golfBoard):not(#invite):not(#playerCount):not(#remoteOpen):not(dialog):not(#roomTools) {
+            display: none !important
+        }
+
+        .golfStageRoot {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            user-select: none;
+            -webkit-user-select: none;
+            font-family: "IBM Plex Sans Thai", "Plus Jakarta Sans", sans-serif
+        }
+
+        .golfCanvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+            touch-action: none;
+            cursor: grab
+        }
+
+        .golfCanvas:active {
+            cursor: grabbing
+        }
+
+        body:has(#golfLocal:not([hidden])) #mobileTools {
+            display: block
+        }
+
+        .golfTopHud {
+            position: absolute;
+            top: calc(10px + env(safe-area-inset-top, 0px));
+            left: calc(10px + env(safe-area-inset-left, 0px));
+            right: calc(120px + env(safe-area-inset-right, 0px));
+            width: auto;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 6px;
+            pointer-events: none;
+            z-index: 4
+        }
+
+        #golfLocal .golfTopHud {
+            right: calc(64px + env(safe-area-inset-right, 0px))
+        }
+
+        @media(min-width: 701px) {
+            .golfTopHud,
+            #golfLocal .golfTopHud {
+                left: calc(64px + env(safe-area-inset-left, 0px));
+                right: calc(64px + env(safe-area-inset-right, 0px));
+                align-items: center
+            }
+        }
+
+        .golfHudRow,
+        .golfMetaRow {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: flex-start;
+            gap: 6px;
+            max-width: 100%
+        }
+
+        @media(min-width: 701px) {
+            .golfHudRow,
+            .golfMetaRow {
+                justify-content: center
+            }
+        }
+
+        .golfTopHud button,
+        .golfTopHud .golfHolePill {
+            pointer-events: auto
+        }
+
+        .golfPillBtn,
+        .golfHolePill,
+        .golfTurnPill,
+        .golfChip,
+        .golfMiniBtn,
+        .golfLeader {
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            background: rgba(18, 32, 38, 0.56);
+            border: 1px solid rgba(255, 255, 255, 0.24);
+            color: #f8fafc;
+            box-shadow: 0 6px 20px rgba(10, 22, 28, 0.22)
+        }
+
+        .golfPillBtn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 7px 12px;
+            border-radius: 999px;
+            font-size: 0.86rem;
+            font-weight: 600;
+            min-height: 36px;
+            cursor: pointer
+        }
+
+        .golfPillBtn.golfIconOnly {
+            width: 36px;
+            height: 36px;
+            padding: 0
+        }
+
+        .golfPillBtn.golfIconOnly.isMuted {
+            color: #cbd5e1;
+            opacity: 0.78
+        }
+
+        .golfSvgIcon {
+            width: 17px;
+            height: 17px;
+            display: inline-grid;
+            place-items: center;
+            flex: none
+        }
+
+        .golfSvgIcon svg {
+            width: 100%;
+            height: 100%;
+            display: block
+        }
+
+        .golfPillBtn.golfAccentBtn {
+            background: linear-gradient(135deg, #22c55e, #10b981);
+            border-color: rgba(255, 255, 255, 0.42);
+            color: #062118
+        }
+
+        .golfHolePill {
+            display: flex;
+            flex-direction: column;
+            padding: 6px 14px;
+            border-radius: 16px;
+            line-height: 1.25;
+            text-align: left;
+            max-width: 100%;
+            min-width: 0
+        }
+
+        .golfHolePill strong {
+            font-size: 0.94rem;
+            color: #ffffff;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap
+        }
+
+        .golfHolePill small {
+            font-size: 0.74rem;
+            color: #d7ebf0
+        }
+
+        .golfTurnPill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 7px 14px;
+            border-radius: 999px;
+            font-weight: 700;
+            font-size: 0.92rem;
+            background: rgba(14, 28, 36, 0.74);
+            color: #fef08a
+        }
+
+        .golfColorDot {
+            width: 11px;
+            height: 11px;
+            border-radius: 50%;
+            border: 1.5px solid rgba(15, 23, 42, 0.45);
+            flex: none;
+            display: inline-block
+        }
+
+        .golfChip {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 0.8rem;
+            font-weight: 600
+        }
+
+        .golfChip[data-surface="green"] {
+            background: rgba(22, 101, 52, 0.74);
+            color: #bbf7d0
+        }
+
+        .golfChip[data-surface="bunker"] {
+            background: rgba(146, 104, 34, 0.78);
+            color: #fef3c7
+        }
+
+        .golfChip[data-surface="mud"] {
+            background: rgba(102, 62, 36, 0.84);
+            color: #fde6c4
+        }
+
+        .golfChip[data-surface="rough"] {
+            background: rgba(45, 76, 52, 0.78);
+            color: #d9f99d
+        }
+
+        .golfWindArrow {
+            display: inline-block;
+            font-weight: 800;
+            color: #bae6fd
+        }
+
+        .golfLeader {
+            position: absolute;
+            top: calc(108px + env(safe-area-inset-top, 0px));
+            left: calc(12px + env(safe-area-inset-left, 0px));
+            z-index: 4;
+            padding: 10px 14px;
+            border-radius: 16px;
+            min-width: 160px;
+            display: grid;
+            gap: 5px;
+            text-align: left
+        }
+
+        .golfLeaderTitle {
+            color: #bae6fd;
+            font-size: 0.74rem;
+            letter-spacing: 0.04em;
+            text-transform: uppercase
+        }
+
+        .golfLeaderRow {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.88rem
+        }
+
+        .golfLeaderRow.isTurn {
+            color: #fef08a;
+            font-weight: 700
+        }
+
+        .golfLeaderName {
+            flex: 1;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            max-width: 120px
+        }
+
+        .golfBanner {
+            position: absolute;
+            top: 22%;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 6;
+            padding: 12px 24px;
+            border-radius: 999px;
+            font-size: clamp(1.05rem, 3.2vw, 1.55rem);
+            font-weight: 800;
+            color: #fff;
+            background: rgba(15, 30, 38, 0.84);
+            border: 1.5px solid rgba(255, 255, 255, 0.36);
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32);
+            white-space: nowrap;
+            pointer-events: none;
+            animation: golfPop .28s cubic-bezier(.22, 1.2, .36, 1)
+        }
+
+        .golfBanner[data-tone="ace"],
+        .golfBanner[data-tone="eagle"],
+        .golfBanner[data-tone="birdie"] {
+            background: linear-gradient(120deg, #059669, #10b981);
+            border-color: #fef08a;
+            color: #fefce8
+        }
+
+        .golfBanner[data-tone="warn"] {
+            background: linear-gradient(120deg, #b91c1c, #ea580c);
+            border-color: #fed7aa
+        }
+
+        @keyframes golfPop {
+            from {
+                opacity: 0;
+                transform: translate(-50%, 10px) scale(0.88)
+            }
+            to {
+                opacity: 1;
+                transform: translate(-50%, 0) scale(1)
+            }
+        }
+
+        /* Side Power Bar (pops up beside mobile controls while pressing & holding!) */
+        .golfPowerWrap {
+            position: absolute;
+            right: calc(16px + env(safe-area-inset-right, 0px));
+            bottom: calc(122px + env(safe-area-inset-bottom, 0px));
+            z-index: 5;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+            padding: 10px 8px;
+            border-radius: 22px;
+            background: rgba(14, 26, 34, 0.72);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1.5px solid rgba(255, 255, 255, 0.28);
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.32);
+            opacity: 0;
+            transform: translateX(18px) scale(0.92);
+            pointer-events: none;
+            transition: opacity 0.16s ease, transform 0.18s cubic-bezier(.22, 1.18, .36, 1)
+        }
+
+        .golfPowerWrap.visible {
+            opacity: 1;
+            transform: translateX(0) scale(1)
+        }
+
+        .golfPowerWrap.cancelled {
+            border-color: #fb7185;
+            background: rgba(76, 16, 26, 0.82)
+        }
+
+        .golfPowerPct {
+            font-size: 0.96rem;
+            font-weight: 800;
+            color: #ffffff;
+            min-width: 42px;
+            text-align: center;
+            font-variant-numeric: tabular-nums
+        }
+
+        .golfPowerTrack {
+            position: relative;
+            width: 24px;
+            height: min(36dvh, 210px);
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.14);
+            overflow: hidden;
+            box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.35)
+        }
+
+        .golfPowerFill {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            height: 50%;
+            border-radius: 999px;
+            background: linear-gradient(0deg, #34d399 0%, #facc15 68%, #fb7185 100%);
+            transition: filter 0.1s ease
+        }
+
+        .golfPowerWrap.cancelled .golfPowerFill {
+            filter: grayscale(0.85) opacity(0.5)
+        }
+
+        .golfPowerTarget {
+            position: absolute;
+            left: -2px;
+            right: -2px;
+            height: 3px;
+            background: #ffffff;
+            box-shadow: 0 0 8px #ffffff, 0 0 3px #000;
+            pointer-events: none
+        }
+
+        .golfPowerHint {
+            font-size: 0.7rem;
+            color: #d7ebf0;
+            white-space: nowrap
+        }
+
+        .golfPowerWrap.cancelled .golfPowerHint {
+            color: #fda4af;
+            font-weight: 700
+        }
+
+        /* Minimal Bottom Controller: Drag Cue + SVG Utility Icons + Icon-Only Tactile Golf Orb */
+        .golfControls {
+            position: absolute;
+            left: 50%;
+            bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+            transform: translateX(-50%);
+            z-index: 5;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            pointer-events: none
+        }
+
+        .golfDragHint {
+            padding: 4px 12px;
+            border-radius: 999px;
+            font-size: 0.76rem;
+            font-weight: 600;
+            color: rgba(255, 255, 255, 0.92);
+            background: rgba(15, 30, 36, 0.48);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            letter-spacing: 0.01em
+        }
+
+        .golfUtilRow {
+            display: flex;
+            justify-content: center;
+            gap: 8px
+        }
+
+        .golfMiniBtn {
+            pointer-events: auto;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 7px 13px;
+            border-radius: 999px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            min-height: 36px;
+            white-space: nowrap;
+            cursor: pointer
+        }
+
+        .golfMiniBtn.isPutt {
+            background: rgba(16, 128, 72, 0.78);
+            border-color: #86efac;
+            color: #ecfdf5
+        }
+
+        .golfOrbRow {
+            display: flex;
+            justify-content: center;
+            pointer-events: auto
+        }
+
+        .golfShootOrb {
+            position: relative;
+            width: 82px;
+            height: 82px;
+            padding: 0;
+            border: 0;
+            border-radius: 50%;
+            background: rgba(15, 32, 34, 0.28);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            box-shadow: 0 12px 30px rgba(10, 28, 24, 0.34), inset 0 1px 1px rgba(255, 255, 255, 0.45);
+            display: grid;
+            place-items: center;
+            touch-action: none;
+            -webkit-touch-callout: none;
+            cursor: pointer;
+            transition: transform 0.16s cubic-bezier(.22, 1.2, .36, 1), box-shadow 0.18s ease
+        }
+
+        .golfShootOrb:hover {
+            transform: scale(1.04)
+        }
+
+        .golfOrbSvg {
+            width: 100%;
+            height: 100%;
+            display: block;
+            overflow: visible
+        }
+
+        .golfOrbTrack {
+            stroke: rgba(255, 255, 255, 0.35)
+        }
+
+        .golfOrbProgress {
+            stroke: #34d399;
+            transition: stroke 0.12s ease
+        }
+
+        .golfShootOrb[data-zone="mid"] .golfOrbProgress {
+            stroke: #facc15
+        }
+
+        .golfShootOrb[data-zone="high"] .golfOrbProgress {
+            stroke: #fb7185
+        }
+
+        .golfOrbBall {
+            filter: drop-shadow(0 5px 8px rgba(12, 32, 26, 0.32));
+            transition: transform 0.14s ease
+        }
+
+        .golfOrbCancel {
+            opacity: 0;
+            transition: opacity 0.14s ease
+        }
+
+        .golfShootOrb.charging {
+            transform: scale(0.92);
+            box-shadow: 0 0 0 8px rgba(255, 255, 255, 0.18), 0 10px 26px rgba(10, 28, 24, 0.42)
+        }
+
+        .golfShootOrb.charging[data-zone="low"] {
+            box-shadow: 0 0 0 8px rgba(52, 211, 153, 0.28), 0 10px 26px rgba(10, 28, 24, 0.42)
+        }
+
+        .golfShootOrb.charging[data-zone="mid"] {
+            box-shadow: 0 0 0 8px rgba(250, 204, 21, 0.30), 0 10px 26px rgba(10, 28, 24, 0.42)
+        }
+
+        .golfShootOrb.charging[data-zone="high"] {
+            box-shadow: 0 0 0 8px rgba(251, 113, 133, 0.32), 0 10px 26px rgba(10, 28, 24, 0.42)
+        }
+
+        .golfShootOrb.cancelled {
+            background: rgba(153, 27, 27, 0.65);
+            box-shadow: 0 0 0 8px rgba(251, 113, 133, 0.34)
+        }
+
+        .golfShootOrb.cancelled .golfOrbBall {
+            fill: #e11d48
+        }
+
+        .golfShootOrb.cancelled .golfOrbDimples {
+            opacity: 0
+        }
+
+        .golfShootOrb.cancelled .golfOrbCancel {
+            opacity: 1
+        }
+
+        .golfWaitBar {
+            position: absolute;
+            left: 50%;
+            bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+            transform: translateX(-50%);
+            z-index: 4;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            padding: 10px 16px;
+            border-radius: 999px;
+            background: rgba(14, 26, 34, 0.7);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.24);
+            color: #f8fafc;
+            max-width: min(92vw, 520px)
+        }
+
+        .golfWaitText {
+            font-size: 0.94rem;
+            font-weight: 600
+        }
+
+        /* Scorecard & Course Picker Overlays */
+        .golfOverlay {
+            position: absolute;
+            inset: 0;
+            z-index: 8;
+            display: grid;
+            place-items: center;
+            padding: 16px;
+            background: rgba(10, 20, 28, 0.56);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px)
+        }
+
+        .golfOverlayCard {
+            width: min(94vw, 620px);
+            max-height: 86dvh;
+            overflow: auto;
+            padding: 20px;
+            border-radius: 24px;
+            background: rgba(18, 29, 36, 0.94);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            color: #f8fafc;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+            display: grid;
+            gap: 12px;
+            text-align: left
+        }
+
+        .golfCardHead {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px
+        }
+
+        .golfCardHead h2 {
+            margin: 0;
+            font-size: 1.25rem;
+            color: #fef08a
+        }
+
+        .golfTag {
+            color: #86efac;
+            font-weight: 700;
+            letter-spacing: 0.04em
+        }
+
+        .golfSub,
+        .golfWinnerText {
+            margin: 0;
+            color: #d8ecf2
+        }
+
+        .golfWinnerText {
+            font-size: 1.05rem;
+            font-weight: 700;
+            color: #fef08a
+        }
+
+        .golfTableWrap {
+            overflow-x: auto
+        }
+
+        .golfScoreTable {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.88rem;
+            text-align: center
+        }
+
+        .golfScoreTable th,
+        .golfScoreTable td {
+            padding: 7px 6px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.12)
+        }
+
+        .golfScoreTable th:first-child,
+        .golfScoreTable td:first-child {
+            text-align: left;
+            white-space: nowrap
+        }
+
+        .golfParRow {
+            color: #94a3b8;
+            background: rgba(255, 255, 255, 0.04)
+        }
+
+        .golfPlayerCell {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-weight: 600
+        }
+
+        .golfScoreTable .underPar {
+            color: #4ade80;
+            font-weight: 800
+        }
+
+        .golfScoreTable .overPar {
+            color: #fda4af
+        }
+
+        .golfScoreTable .evenPar {
+            color: #f8fafc
+        }
+
+        .golfScoreTable .totalCell {
+            font-weight: 800;
+            color: #fef08a
+        }
+
+        .golfScoreTable .mutedCell {
+            color: #64748b
+        }
+
+        .golfOverlayActions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            justify-content: flex-end;
+            margin-top: 4px
+        }
+
+        .golfOverlayActions button {
+            min-height: 44px;
+            padding: 10px 18px
+        }
+
+        .golfPickRow {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px
+        }
+
+        .golfPickRow small {
+            color: #9fb7be;
+            font-size: 0.82rem;
+            margin-right: 4px
+        }
+
+        .golfChipBtn {
+            padding: 6px 12px;
+            border-radius: 999px;
+            font-size: 0.82rem;
+            min-height: 34px;
+            border-color: rgba(255, 255, 255, 0.18)
+        }
+
+        .golfChipBtn.active {
+            background: linear-gradient(120deg, #10b981, #34d399);
+            color: #052e16;
+            border-color: #a7f3d0;
+            font-weight: 700
+        }
+
+        /* Categorized Course Picker Tabs & Themed Hero */
+        .golfCatTabs {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 4px;
+            padding: 4px;
+            border-radius: 16px;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.10)
+        }
+
+        .golfCatTab {
+            padding: 8px 4px;
+            border-radius: 12px;
+            border: 0;
+            background: transparent;
+            color: #cbd5e1;
+            font-size: 0.8rem;
+            font-weight: 600;
+            min-height: 38px;
+            white-space: nowrap
+        }
+
+        .golfCatTab.active {
+            background: #f6f2e8;
+            color: #152b23;
+            font-weight: 700;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22)
+        }
+
+        .golfCourseHero {
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: 12px;
+            min-height: 186px;
+            padding: 18px 18px 16px;
+            border-radius: 18px;
+            color: #ffffff;
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            background-size: cover;
+            background-position: center 44%;
+            background-repeat: no-repeat;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 10px 26px rgba(0, 0, 0, 0.28)
+        }
+
+        .golfCourseHero[data-tone="meadow"] {
+            background-color: #7cc9c6;
+            background-image: linear-gradient(180deg, rgba(13, 44, 46, 0.04) 0%, rgba(13, 44, 46, 0.16) 46%, rgba(12, 36, 34, 0.80) 100%), url("output/imagegen/golf/beginner.webp")
+        }
+
+        .golfCourseHero[data-tone="golden"] {
+            background-color: #d7b68a;
+            background-image: linear-gradient(180deg, rgba(46, 30, 14, 0.05) 0%, rgba(42, 28, 14, 0.18) 46%, rgba(28, 22, 14, 0.82) 100%), url("output/imagegen/golf/classic.webp")
+        }
+
+        .golfCourseHero[data-tone="twilight"] {
+            background-color: #365066;
+            background-image: linear-gradient(180deg, rgba(16, 26, 40, 0.06) 0%, rgba(16, 28, 42, 0.20) 46%, rgba(12, 22, 34, 0.84) 100%), url("output/imagegen/golf/pro.webp")
+        }
+
+        .golfCourseHero[data-tone="sakura"] {
+            background-color: #d9c4cf;
+            background-image: linear-gradient(180deg, rgba(36, 28, 30, 0.04) 0%, rgba(30, 26, 28, 0.18) 46%, rgba(20, 28, 26, 0.82) 100%), url("output/imagegen/golf/master.webp")
+        }
+
+        .golfCourseHero[data-tone="full"] {
+            background-color: #4f8699;
+            background-image: linear-gradient(180deg, rgba(14, 34, 38, 0.05) 0%, rgba(14, 34, 38, 0.18) 46%, rgba(12, 30, 28, 0.84) 100%), url("output/imagegen/golf/full12.webp")
+        }
+
+        .golfHeroInfo {
+            position: relative;
+            display: grid;
+            gap: 2px;
+            min-width: 180px;
+            flex: 1;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55)
+        }
+
+        .golfHeroMood {
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.09em;
+            text-transform: uppercase;
+            color: #f3ead8;
+            opacity: 0.92
+        }
+
+        .golfHeroInfo strong {
+            font-size: 1.18rem;
+            color: #ffffff
+        }
+
+        .golfHeroInfo p {
+            margin: 0;
+            font-size: 0.84rem;
+            color: #eaf3f0;
+            opacity: 0.94
+        }
+
+        .golfHeroPlay {
+            position: relative;
+            border: 0;
+            border-radius: 999px;
+            padding: 10px 18px;
+            font-size: 0.9rem;
+            font-weight: 700;
+            background: #f7f4ec;
+            color: #163027;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.30);
+            flex: none;
+            cursor: pointer;
+            transition: transform 0.16s ease, background-color 0.16s ease
+        }
+
+        .golfHeroPlay:hover {
+            background: #ffffff;
+            transform: translateY(-1px)
+        }
+
+        .golfPickHeading {
+            color: #9fb7be;
+            font-size: 0.8rem;
+            margin-top: 2px
+        }
+
+        .golfHoleList,
+        .golfFullList {
+            display: grid;
+            gap: 6px
+        }
+
+        .golfHoleRow,
+        .golfStageRow {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            width: 100%;
+            padding: 10px 12px;
+            border-radius: 14px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.11);
+            color: #f8fafc;
+            text-align: left
+        }
+
+        .golfHoleRow:hover,
+        .golfHoleRow.active {
+            border-color: #6ee7b7;
+            background: rgba(52, 211, 153, 0.14)
+        }
+
+        .golfHoleNum {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.12);
+            display: grid;
+            place-items: center;
+            font-weight: 800;
+            font-size: 0.88rem;
+            flex: none
+        }
+
+        .golfHoleMeta {
+            flex: 1;
+            display: grid;
+            gap: 1px;
+            min-width: 0
+        }
+
+        .golfHoleMeta strong {
+            font-size: 0.94rem
+        }
+
+        .golfHoleMeta small {
+            font-size: 0.76rem;
+            color: #a8bec6
+        }
+
+        .golfHolePar,
+        .golfStageBadge {
+            font-size: 0.78rem;
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.10);
+            color: #d1fae5;
+            flex: none
+        }
+
+        .golfStageNames {
+            flex: 1;
+            font-size: 0.85rem;
+            color: #e2eef2
+        }
+
+        /* Clubhouse Field Manual Rules Modal — Warm Ivory Paper & Deep Pine (ZERO purple!) */
+        #dlg:has(.golfGuide) {
+            width: min(92vw, 620px);
+            background: #f6f2e8;
+            color: #193028;
+            border: 1px solid #d8cfbc;
+            border-radius: 24px;
+            box-shadow: 0 24px 64px rgba(8, 22, 18, 0.42)
+        }
+
+        #dlg:has(.golfGuide) .gameGuide {
+            padding: clamp(20px, 3.6vw, 32px);
+            color: #213830
+        }
+
+        #dlg:has(.golfGuide) .gameGuide > h2 {
+            color: #142c24;
+            font-size: clamp(1.3rem, 3.2vw, 1.65rem);
+            letter-spacing: -0.015em;
+            padding-bottom: 12px;
+            border-bottom: 1px solid #ded5c3;
+            margin-bottom: 14px
+        }
+
+        #dlg:has(.golfGuide) > form {
+            background: #efe9dc;
+            border-top: 1px solid #ded5c3;
+            padding: 12px 20px
+        }
+
+        #dlg:has(.golfGuide) > form button {
+            background: #18362b;
+            color: #f6f2e8;
+            border: 0;
+            border-radius: 999px;
+            padding: 8px 26px;
+            min-height: 40px;
+            font-weight: 600
+        }
+
+        .golfGuide {
+            display: grid;
+            gap: 20px;
+            text-align: left
+        }
+
+        .ggLead {
+            margin: 0 !important;
+            color: #3f584f;
+            font-size: 0.96rem;
+            line-height: 1.65
+        }
+
+        .ggSection {
+            display: grid;
+            gap: 10px
+        }
+
+        .ggLabel {
+            font-size: 0.76rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: #5b746a
+        }
+
+        .ggSteps {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 10px
+        }
+
+        .ggStep {
+            padding: 14px 12px;
+            border-radius: 16px;
+            background: #ffffff;
+            border: 1px solid #e4dccb;
+            display: grid;
+            gap: 5px;
+            align-content: start
+        }
+
+        .ggStepIcon {
+            width: 30px;
+            height: 30px;
+            border-radius: 10px;
+            background: #ebf3ee;
+            color: #1f5c43;
+            display: grid;
+            place-items: center;
+            margin-bottom: 2px
+        }
+
+        .ggStepIcon svg {
+            width: 20px;
+            height: 20px
+        }
+
+        .ggStep strong {
+            font-size: 0.92rem;
+            color: #162e25
+        }
+
+        .ggStep p {
+            margin: 0;
+            font-size: 0.8rem;
+            line-height: 1.5;
+            color: #4f675e
+        }
+
+        .ggSurfaces {
+            display: grid;
+            border-radius: 16px;
+            background: #ffffff;
+            border: 1px solid #e4dccb;
+            overflow: hidden
+        }
+
+        .ggSurf {
+            display: grid;
+            grid-template-columns: 14px minmax(88px, auto) 1fr;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 14px;
+            border-bottom: 1px solid #efe9dc
+        }
+
+        .ggSurf:last-child {
+            border-bottom: 0
+        }
+
+        .ggSurf i {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12)
+        }
+
+        .ggSurf span {
+            font-size: 0.88rem;
+            font-weight: 700;
+            color: #183028
+        }
+
+        .ggSurf small {
+            font-size: 0.82rem;
+            color: #516960;
+            text-align: right
+        }
+
+        .ggScores {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 6px
+        }
+
+        .ggScores span {
+            display: grid;
+            justify-items: center;
+            gap: 2px;
+            padding: 10px 4px;
+            border-radius: 12px;
+            background: #ffffff;
+            border: 1px solid #e4dccb
+        }
+
+        .ggScores span.isPar {
+            background: #18362b;
+            border-color: #18362b
+        }
+
+        .ggScores b {
+            font-size: 0.84rem;
+            color: #183028 !important
+        }
+
+        .ggScores span.isPar b,
+        .ggScores span.isPar small {
+            color: #f6f2e8 !important
+        }
+
+        .ggScores small {
+            font-size: 0.74rem;
+            color: #5a7268
+        }
+
+        .ggFoot {
+            margin: 2px 0 0 !important;
+            font-size: 0.83rem;
+            line-height: 1.6;
+            color: #516960
+        }
+
+        @media(max-width: 600px) {
+            .ggSteps {
+                grid-template-columns: 1fr
+            }
+            .ggStep {
+                grid-template-columns: auto 1fr;
+                grid-template-rows: auto auto;
+                column-gap: 10px;
+                row-gap: 2px;
+                padding: 11px 12px
+            }
+            .ggStepIcon {
+                grid-row: span 2;
+                margin: 0
+            }
+            .golfCatTab {
+                font-size: 0.72rem;
+                padding: 7px 2px
+            }
+            .golfCourseHero {
+                min-height: 196px;
+                padding: 58px 14px 13px;
+                background-position: center 26%
+            }
+            .golfCourseHero::before {
+                content: "";
+                position: absolute;
+                inset: 0;
+                background: linear-gradient(180deg, rgba(10, 24, 24, 0) 0%, rgba(10, 24, 24, 0.34) 44%, rgba(10, 24, 24, 0.70) 100%);
+                pointer-events: none
+            }
+            .golfHolePill {
+                padding: 5px 10px
+            }
+            .golfHolePill strong {
+                font-size: 0.82rem
+            }
+            .golfHolePill small {
+                display: none
+            }
+            .golfHudRow,
+            .golfMetaRow {
+                justify-content: flex-start;
+                gap: 5px
+            }
+            .golfChip {
+                padding: 4px 8px;
+                font-size: 0.74rem
+            }
+            .golfTopHud .golfPillBtn {
+                padding: 6px 10px;
+                font-size: 0.8rem;
+                min-height: 32px
+            }
+            .golfTopHud .golfPillBtn.golfIconOnly {
+                width: 32px;
+                height: 32px;
+                padding: 0
+            }
+            .golfMiniBtn {
+                padding: 6px 11px;
+                font-size: 0.78rem;
+                min-height: 34px
+            }
+            .golfPowerWrap {
+                right: 10px;
+                bottom: calc(146px + env(safe-area-inset-bottom, 0px))
+            }
+            .golfLeader {
+                display: none
+            }
         }
 
         #table :is(#ucDuration input, #spyMinutes, #spyVoteMinutes),
@@ -519,6 +1734,9 @@
                 <button data-game="ranks" aria-pressed="false">
                     <span class="art choice rankArt" aria-hidden="true"><i>A♠</i><i>K♥</i></span>
                     <strong>ไพ่สั่งวง</strong>จั่วแล้วทำตามหน้าไพ่ · 52 ใบต่อสำรับ</button>
+                <button data-game="golf" aria-pressed="false">
+                    <span class="art golfArt" aria-hidden="true"></span>
+                    <strong>Golf 3D</strong>มินิมอลกอล์ฟ 12 หลุม · เล่นเดี่ยวหรือกับเพื่อน</button>
             </div>
             <label class="packPicker" hidden>จำนวนสำรับ <select id="localPacks"></select></label>
             <div class="homeActions">
@@ -542,6 +1760,8 @@
             <nav id="roomTools" aria-label="เครื่องมือห้อง">
                 <button id="spyMenuOpen" hidden aria-label="เมนูและคะแนน" aria-haspopup="dialog">☰</button>
                 <button id="depart">ออกจากห้อง</button>
+                <button id="golfScoreOpen" hidden>ตารางคะแนน</button>
+                <button id="golfSoundToggle" hidden>ปิดเสียง</button>
                 <button id="roomRules" hidden>ⓘ ดูกติกาเกม</button>
                 <button id="logOpen" hidden>ประวัติไพ่</button>
                 <button id="resetRoom" hidden>รีเซ็ตเกม</button>
@@ -807,6 +2027,13 @@
                 <h3 id="spyCount"></h3>
                 <p id="spyMembers" hidden aria-live="polite"></p>
             </div>
+            <div id="golfSettings" hidden>
+                <label>คอร์ส / ด่าน<select id="golfCourse"></select></label>
+                <label id="golfHoleRow" hidden>เลือกหลุม<select id="golfHole"></select></label>
+                <label>ลมในสนาม<select id="golfWind"></select></label>
+                <label>ลำดับการตี<select id="golfOrder"></select></label>
+            </div>
+            <section id="golfBoard" hidden></section>
             <label class="packPicker" hidden>จำนวนสำรับ <select id="roomPacks"></select><small id="packTip" hidden>เกิน
                     7 คน แนะนำ 2 สำรับ</small></label>
             <button id="begin" hidden class="main">เริ่มเกม</button>
@@ -913,6 +2140,7 @@
             class="leave">เลือกเกมอื่น</button><button id="hist2">ประวัติไพ่ที่เปิด</button><button
             class="mute"></button>
     </main>
+    <main id="golfLocal" class="screen" hidden></main>
     <button id="mobileTools" aria-label="เมนูเกม" aria-haspopup="dialog" aria-controls="toolMenu">☰</button>
     <dialog id="toolMenu" aria-labelledby="toolTitle">
         <form method="dialog">
@@ -939,6 +2167,9 @@
     <script src="games/mouse.js"></script>
     <script src="games/undercover.js"></script>
     <script src="games/dm.js"></script>
+    <script src="games/golf.js"></script>
+    <script src="golf-3d.js"></script>
+    <script src="golf-ui.js"></script>
     <script src="ambience.js"></script>
     <script src="app.js"></script>
     <script src="music.js"></script>

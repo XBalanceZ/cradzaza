@@ -17,8 +17,9 @@ let loopSetWidth=0,looping=false,clickTimer;
 function selectGame(btn,smooth=true){
   mode=btn.dataset.game;
   $('localPacks').parentElement.hidden=true;
-  $('start').hidden=!games[mode].cards;
-  $('screenHost').classList.toggle('main',!games[mode].cards);
+  const canLocal=!!(games[mode].cards||games[mode].local);
+  $('start').hidden=!canLocal;
+  $('screenHost').classList.toggle('main',!canLocal);
   if(games[mode].cards)pack=games[mode].cards;
   $('title').textContent=btn.querySelector('strong').textContent;
   gamesRow.querySelectorAll('[data-game]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.game===mode)));
@@ -74,7 +75,7 @@ gamesRow.addEventListener('scroll',()=>{
 },{passive:true});
 addEventListener('resize',measureLoop);
 requestAnimationFrame(centerLoop);
-function show(id){window.scrollTo(0,0);['home','game','end'].forEach(x=>$(x).hidden=x!==id)}
+function show(id){window.scrollTo(0,0);['home','game','end','golfLocal'].forEach(x=>{const n=$(x);if(n)n.hidden=x!==id})}
 function ui(){$('count').textContent=`เหลือ ${deck.length} / ${pack.length} ใบ`;$('draw').disabled=isFlipping;$('draw').textContent=!deck.length?'ดูสรุปผล':drawn.length?'จั่วใบต่อไป':'จั่วใบแรก'}
 function shuffleCards(){
   const wrap=$('wrap'), drawButton=$('draw');
@@ -195,19 +196,38 @@ later(()=>{isFlipping=false;ui()},1100)},wait)}
 function modal(h){$('dbody').innerHTML=h;$('dlg').showModal()}
 $('mobileTools').onclick=()=>{
   const menu=$('toolMenu');
-  const tools=!$('online').hidden ? ['#roomRules','#logOpen','#resetRoom','#depart'] :
+  $('toolItems').replaceChildren();
+  $('switchGame').open=false;
+  $('toolItems').before($('switchGame'));
+  if(!$('golfLocal').hidden && window.GolfApp){
+    $('switchGame').hidden=true;
+    const entries=[
+      ['ตารางคะแนน',()=>GolfApp.openScorecard()],
+      ['เลือกสนาม / ด่าน',()=>GolfApp.openLocalPicker()],
+      ['กติกา',()=>showRules(games.golf)],
+      [GolfApp.isSoundEnabled()?'ปิดเสียง':'เปิดเสียง',()=>GolfApp.toggleSound()],
+      ['เริ่มหลุมนี้ใหม่',()=>GolfApp.resetLocalHole()],
+      ['กลับหน้าเลือกเกม',()=>leaveGame()]
+    ];
+    for(const [label,run] of entries){
+      const item=document.createElement('button');
+      item.textContent=label;
+      item.onclick=()=>{menu.close();run();};
+      $('toolItems').append(item);
+    }
+    menu.showModal();
+    return;
+  }
+  const tools=!$('online').hidden ? ['#golfScoreOpen','#roomRules','#golfSoundToggle','#logOpen','#resetRoom','#depart'] :
     $('game').hidden ? ['#hist2','#end .mute','#end .leave'] :
     ['#rules','#hist','#game .mute','#reset','#game .leave'];
-  $('toolItems').replaceChildren();
   if(!$('online').hidden&&!$('privateAmbience').hidden)tools.unshift('#privateAmbience');
   if(!$('online').hidden && !$('table').hidden && !$('playerCount').hidden){
     tools.unshift('#playerCount');
   }
-  $('switchGame').open=false;
-  $('toolItems').before($('switchGame'));
   for(const selector of tools){
     const original=document.querySelector(selector);
-    if(original.hidden)continue;
+    if(!original||original.hidden)continue;
     const item=document.createElement('button');
     item.textContent=original.textContent;
     item.onclick=()=>{
@@ -225,6 +245,14 @@ let cutTimer;
 function enter(){if($('cut').hidden)return;clearTimeout(cutTimer);$('cut').hidden=true;$('cut').innerHTML='';reset()}
 $('start').onclick=()=>{
   window.scrollTo(0,0);
+  if(mode==='golf'){
+    ambience.setMode('local:golf');
+    $('home').hidden=true;
+    $('game').hidden=true;
+    $('end').hidden=true;
+    GolfApp.openLocal();
+    return;
+  }
   if(mode==='ranks'){
     pack=games.ranks.packIds(Number($('localPacks').value)).map(id=>games.ranks.cards[id]);
     ambience.setMode('local:ranks');
@@ -234,6 +262,7 @@ $('start').onclick=()=>{
 $('cut').onclick=enter;$('cut').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();enter()}};$('again').onclick=reset;$('draw').onclick=$('wrap').onclick=draw;$('hist').onclick=$('hist2').onclick=history_;
 function leaveGame(){
   timers.forEach(clearTimeout);
+  if(window.GolfApp)GolfApp.closeLocal();
   ambience.setMode(null);
   show('home');
   window.scrollTo(0,0);
