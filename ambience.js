@@ -30,15 +30,25 @@ const ambience=(()=>{
   themes.ranks=themes.choice;
   let context,bus,timer,mode,active,custom,enabled=true,queued=false;
   const buttons=document.querySelectorAll('.mute');
+  const retry=document.getElementById('sumoAudioRetry');
+  let failed=false;
+  function audioStatus(){
+    if(!retry)return;
+    retry.hidden=active!=='sumo'||(!failed&&context?.state==='running');
+    retry.textContent=failed?'♫ ลองเล่นเพลงอีกครั้ง':'♫ แตะเปิดเสียง';
+  }
   function unlock(){
     const AudioEngine=window.AudioContext||window.webkitAudioContext;
     if(!AudioEngine||!enabled)return;
-    context??=new AudioEngine();
-    if(context.state!=='running')context.resume().catch(()=>{});
+    if(!context){
+      context=new AudioEngine();
+      context.addEventListener?.('statechange',audioStatus);
+    }
+    if(context.state!=='running')context.resume().then(audioStatus,audioStatus);
   }
   // A restored tab may need a fresh user gesture before audio can resume.
   document.addEventListener('click',()=>{
-    if(active&&context?.state==='suspended')unlock();
+    if(active&&context?.state!=='running')unlock();
   });
   function note(pitch,time,length,volume,wave,attack=.015){
     const tone=context.createOscillator(),env=context.createGain();
@@ -101,11 +111,52 @@ const ambience=(()=>{
     schedule();
     timer=setInterval(schedule,150);
   }
+  let sunset, sumoSource, playback=0;
+  if(retry)retry.onclick=()=>{
+    if(active!=='sumo')return;
+    unlock();
+    if(failed)playSumo(++playback);
+  };
+  async function playSumo(ticket){
+    failed=false;
+    audioStatus();
+    if(!context)return;
+    try{
+      sunset??=fetch('/audio/sumo/sunset.m4a').then(response=>{
+        if(!response.ok)throw Error('โหลดเพลง Sumo Party ไม่สำเร็จ');
+        return response.arrayBuffer();
+      }).then(data=>context.decodeAudioData(data));
+      const buffer=await sunset;
+      if(ticket!==playback)return;
+      bus=context.createGain();
+      bus.gain.value=0;
+      bus.gain.setTargetAtTime(.52,context.currentTime,.15);
+      bus.connect(context.destination);
+      sumoSource=context.createBufferSource();
+      sumoSource.buffer=buffer;
+      sumoSource.loop=true;
+      sumoSource.connect(bus);
+      sumoSource.start();
+      audioStatus();
+    }catch(error){
+      sunset=null;
+      if(ticket!==playback)return;
+      failed=true;
+      audioStatus();
+      console.warn('Sumo Party',error);
+    }
+  }
   function refresh(){
     for(const button of buttons)button.textContent=enabled?'ปิดเพลงบรรยากาศ':'เปิดเพลงบรรยากาศ';
     const target=enabled&&!queued?mode:null;
     if(target===active)return;
     active=target;
+    playback++;
+    audioStatus();
+    if(sumoSource){
+      sumoSource.stop(context.currentTime+.24);
+      sumoSource=null;
+    }
     clearInterval(timer);
     if(bus){
       const old=bus;
@@ -116,6 +167,7 @@ const ambience=(()=>{
     custom?.pause();
     if(!target)return;
     unlock();
+    if(target==='sumo')return playSumo(playback);
     if(CUSTOM_BGM_URL&&target.startsWith('local:')){
       custom??=Object.assign(new Audio(CUSTOM_BGM_URL),{loop:true,volume:.8});
       custom.play().catch(error=>{

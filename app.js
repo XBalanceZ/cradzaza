@@ -13,8 +13,7 @@ for(const select of [$('localPacks'),$('roomPacks')]){
 let mode='party', pack=games.party.cards;
 const gamesRow=document.querySelector('#home .games');
 const baseGameButtons=[...gamesRow.querySelectorAll('[data-game]')];
-let loopSetWidth=0,looping=false,clickTimer;
-function selectGame(btn,smooth=true){
+function selectGame(btn){
   mode=btn.dataset.game;
   $('localPacks').parentElement.hidden=true;
   const canLocal=!!(games[mode].cards||games[mode].local);
@@ -23,58 +22,10 @@ function selectGame(btn,smooth=true){
   if(games[mode].cards)pack=games[mode].cards;
   $('title').textContent=btn.querySelector('strong').textContent;
   gamesRow.querySelectorAll('[data-game]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.game===mode)));
-  if(!smooth)return;
-  if(!loopSetWidth)measureLoop();
-  let target=btn;
-  if(loopSetWidth>0){
-    const idx=[...gamesRow.children].indexOf(btn);
-    const n=baseGameButtons.length;
-    if(idx<n){
-      looping=true;
-      gamesRow.scrollLeft+=loopSetWidth;
-      target=baseGameButtons[idx];
-    }else if(idx>=n*2){
-      looping=true;
-      gamesRow.scrollLeft-=loopSetWidth;
-      target=baseGameButtons[idx-n*2];
-    }
-  }
-  clearTimeout(clickTimer);
-  looping=true;
-  const center=target.offsetLeft-(gamesRow.clientWidth-target.offsetWidth)/2;
-  gamesRow.scrollTo({left:center,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
-  clickTimer=setTimeout(()=>{looping=false},420);
+  $('clubSelected').textContent=btn.querySelector('strong').textContent;
 }
-const makeClone=btn=>{
-  const copy=btn.cloneNode(true);
-  copy.dataset.clone='true';
-  copy.tabIndex=-1;
-  return copy;
-};
-gamesRow.prepend(...baseGameButtons.map(makeClone));
-gamesRow.append(...baseGameButtons.map(makeClone));
-gamesRow.querySelectorAll('[data-game]').forEach(btn=>btn.onclick=()=>selectGame(btn,true));
-function measureLoop(){
-  const first=baseGameButtons[0], after=gamesRow.children[baseGameButtons.length*2];
-  loopSetWidth=first&&after?after.getBoundingClientRect().left-first.getBoundingClientRect().left:0;
-}
-function centerLoop(){
-  measureLoop();
-  if(loopSetWidth>0)gamesRow.scrollLeft=loopSetWidth;
-}
-gamesRow.addEventListener('scroll',()=>{
-  if(looping)return;
-  if(!loopSetWidth)measureLoop();
-  if(!loopSetWidth)return;
-  const x=gamesRow.scrollLeft;
-  if(x<loopSetWidth*0.25 || x>loopSetWidth*1.75){
-    looping=true;
-    gamesRow.scrollLeft=x<loopSetWidth*0.25?x+loopSetWidth:x-loopSetWidth;
-    requestAnimationFrame(()=>{looping=false});
-  }
-},{passive:true});
-addEventListener('resize',measureLoop);
-requestAnimationFrame(centerLoop);
+baseGameButtons.forEach(btn=>btn.onclick=()=>selectGame(btn));
+$('clubRules').onclick=()=>showRules(games[mode]);
 function show(id){window.scrollTo(0,0);['home','game','end','golfLocal'].forEach(x=>{const n=$(x);if(n)n.hidden=x!==id})}
 function ui(){$('count').textContent=`เหลือ ${deck.length} / ${pack.length} ใบ`;$('draw').disabled=isFlipping;$('draw').textContent=!deck.length?'ดูสรุปผล':drawn.length?'จั่วใบต่อไป':'จั่วใบแรก'}
 function shuffleCards(){
@@ -240,7 +191,6 @@ $('mobileTools').onclick=()=>{
 };
 const history_=()=>{modal('<h2>ประวัติไพ่ (ล่าสุดอยู่บน)</h2><ul>'+(drawn.map((c,i)=>`<li class="${c.y?'y':''}"><b>${i+1}. ${c.n}</b><br>${c.t}</li>`).reverse().join('')||'<li>ยังไม่ได้เปิดไพ่</li>')+'</ul>');
 };
-['#EF4444','#FACC15','#22C55E','#38BDF8','#EC4899'].forEach((c,i,a)=>{for(let k=0;k<3;k++){const l=document.createElement('i');l.style.cssText=`--c:${a[(i+k*2)%5]};animation-delay:${(i+k)%4*.4}s;margin-top:${(i+k)%2*9}px`;document.querySelector('.lights').append(l)}});
 let cutTimer;
 function enter(){if($('cut').hidden)return;clearTimeout(cutTimer);$('cut').hidden=true;$('cut').innerHTML='';reset()}
 $('start').onclick=()=>{

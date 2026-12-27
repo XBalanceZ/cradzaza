@@ -1529,219 +1529,57 @@
             accent-color: #ffc451
         }
 
-        #home #screenHost {
-            background: linear-gradient(110deg, #9e1532, #e13542);
-            color: white;
-            border: 0;
-            font-weight: 700;
-            font-size: 1rem;
-            padding: 14px 36px;
-            box-shadow: 0 6px 22px #bb183644;
-            margin: 0;
-            width: min(100%, 340px)
-        }
-
-        #home #start {
-            margin: 0;
-            width: min(100%, 340px)
-        }
-
-        #home .homeActions {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: flex-start;
-            gap: 10px;
-            margin-top: 16px;
-            min-height: 118px
-        }
-
-        #home .lobby {
-            width: min(100%, 1120px)
-        }
-
-        #home .games {
-            display: flex;
-            flex-wrap: nowrap;
-            gap: 14px;
-            overflow-x: auto;
-            padding: 12px 10px 18px;
-            -webkit-overflow-scrolling: touch;
-            overscroll-behavior-x: contain;
-            scrollbar-width: thin;
-            scrollbar-color: #facc1555 transparent
-        }
-
-        #home .games button {
-            flex: 0 0 clamp(205px, 24vw, 260px);
-            display: flex;
-            flex-direction: column;
-            text-align: center;
-            padding: 8px 8px 16px;
-            font-size: 13px;
-            transition: transform .28s cubic-bezier(.22, 1, .36, 1), box-shadow .28s ease, border-color .22s ease, opacity .22s ease;
-            opacity: .86
-        }
-
-        #home .games button:hover {
-            transform: translateY(-4px) scale(1.015);
-            opacity: 1
-        }
-
-        #home .games button:active {
-            transform: scale(.97)
-        }
-
-        #home .games button[aria-pressed=true] {
-            transform: translateY(-6px) scale(1.03);
-            opacity: 1;
-            box-shadow: 0 14px 32px #0008, 0 0 24px #facc1544
-        }
-
-        #home .games button[aria-pressed=true]:after {
-            animation: checkPop .28s cubic-bezier(.34, 1.56, .64, 1)
-        }
-
-        #home .games .art {
-            width: 100%;
-            height: clamp(132px, 21dvh, 190px);
-            flex: none;
-            transition: transform .35s cubic-bezier(.22, 1, .36, 1)
-        }
-
-        #home .games button:is(:hover, [aria-pressed=true]) .art {
-            transform: scale(1.03)
-        }
-
-        #home .games strong {
-            font-size: clamp(17px, 1.8vw, 20px);
-            margin: 12px 0 4px
-        }
-
-        @keyframes checkPop {
-            from {
-                transform: scale(.3);
-                opacity: 0
-            }
-
-            to {
-                transform: scale(1);
-                opacity: 1
-            }
-        }
-
-        @media(max-width:600px) {
-            #home .games button {
-                flex: 0 0 min(68vw, 230px);
-                padding: 7px 7px 14px;
-                font-size: 12px
-            }
-
-            #home .games .art {
-                height: 132px
-            }
-
-            #home .games strong {
-                font-size: 16px;
-                margin: 10px 0 3px
-            }
-
-            #home .games [aria-pressed=true]:after {
-                right: 10px;
-                top: 10px;
-                width: 22px;
-                line-height: 22px
-            }
-        }
-
-        @media(prefers-reduced-motion:reduce) {
-
-            #home .games button,
-            #home .games .art {
-                transition: none
-            }
-
-            #home .games button[aria-pressed=true]:after {
-                animation: none
-            }
-        }
-
-        #home .games .art {
-            width: 100%;
-            height: clamp(132px, 21dvh, 190px);
-            flex: none
-        }
-
-        #home .games strong {
-            font-size: clamp(17px, 1.8vw, 20px);
-            margin: 12px 0 4px
-        }
-
-        @media(max-width:600px) {
-            #home .games button {
-                flex: 0 0 min(68vw, 230px);
-                padding: 7px 7px 14px;
-                font-size: 12px
-            }
-
-            #home .games .art {
-                height: 132px
-            }
-
-            #home .games strong {
-                font-size: 16px;
-                margin: 10px 0 3px
-            }
-
-            #home .games [aria-pressed=true]:after {
-                right: 10px;
-                top: 10px;
-                width: 22px;
-                line-height: 22px
-            }
-        }
     </style>
 </head>
 
 <body>
     <main id="home" class="screen">
-        <div class="lights" aria-hidden="true"></div>
         <section class="lobby">
-            <small>✦　CRADZAZA　 /　 PARTY CLUB　✦</small>
-            <h1>คืนนี้เล่นอะไรดี?</h1>
+            <header class="clubHeader">
+                <div class="clubMark"><svg viewBox="0 0 40 40" width="38" height="38" aria-hidden="true"><rect x="4" y="6" width="23" height="30" rx="5" fill="#6edfc2" transform="rotate(-12 15 21)"/><rect x="13" y="4" width="23" height="30" rx="5" fill="#ffda80" stroke="#092523" stroke-width="2" transform="rotate(10 24 19)"/><path d="M25 10Q25 18 33 19Q25 19 23 28Q23 20 16 19Q23 18 25 10" fill="#092523"/></svg>CRADZAZA</div>
+                <button id="joinByCode">เข้าห้องด้วยรหัส <span aria-hidden="true">↗</span></button>
+            </header>
             <button id="resumeRoom" class="main" hidden>กลับเข้าเกมเดิม</button>
-            <button id="joinByCode">เข้าห้องด้วยรหัส</button>
+            <h1>คืนนี้เล่นอะไรดี<span>?</span></h1>
             <div class="games" role="group" aria-label="เลือกเกม">
                 <button data-game="party" aria-pressed="true">
                     <span class="art"><span class="fan"><span class="back"></span><span class="back"></span><span
                                 class="back"></span></span></span>
-                    <strong>ไพ่เอื้องงาม</strong>สวมบทบาทและทำภารกิจ · 60 ใบ</button>
+                    <strong>ไพ่เอื้องงาม</strong><span class="gameInfo">สวมบทบาทและทำภารกิจ · 60 ใบ</span></button>
                 <button data-game="choice" aria-pressed="false">
                     <span class="art choice"><i>A</i><i>B</i></span>
-                    <strong>เลือกได้แค่อย่างเดียว</strong>เลือกหนึ่งข้อแล้วบอกเหตุผล · 20 ใบ</button>
+                    <strong>เลือกได้แค่อย่างเดียว</strong><span class="gameInfo">เลือกหนึ่งข้อแล้วบอกเหตุผล · 20 ใบ</span></button>
                 <button data-game="spy" aria-pressed="false">
                     <span class="art spyArt"></span>
-                    <strong>เกมตายสปายฟอล</strong>จับสายลับ · จอกลาง + มือถือ 3 คนขึ้นไป</button>
+                    <strong>เกมตายสปายฟอล</strong><span class="gameInfo">จับสายลับ · จอกลาง + มือถือ 3 คนขึ้นไป</span></button>
                 <button data-game="undercover" aria-pressed="false">
                     <span class="art ucArt" aria-hidden="true"></span>
-                    <strong>Undercover</strong>ตามหาคำต่าง · จอกลาง + มือถือ 3 คนขึ้นไป</button>
+                    <strong>Undercover</strong><span class="gameInfo">ตามหาคำต่าง · จอกลาง + มือถือ 3 คนขึ้นไป</span></button>
                 <button data-game="mouse" aria-pressed="false">
                     <span class="art mouseArt" aria-hidden="true"></span>
-                    <strong>Cheese Thief</strong>5 คนขึ้นไป · จอกลาง + มือถือ</button>
+                    <strong>Cheese Thief</strong><span class="gameInfo">5 คนขึ้นไป · จอกลาง + มือถือ</span></button>
                 <button data-game="dm" aria-pressed="false">
                     <span class="art dmArt" aria-hidden="true"></span>
-                    <strong>เบาะแสมรณะ</strong>4–30 คน · จอกลาง + มือถือ</button>
+                    <strong>เบาะแสมรณะ</strong><span class="gameInfo">4–30 คน · จอกลาง + มือถือ</span></button>
                 <button data-game="ranks" aria-pressed="false">
                     <span class="art choice rankArt" aria-hidden="true"><i>A♠</i><i>K♥</i></span>
-                    <strong>ไพ่สั่งวง</strong>จั่วแล้วทำตามหน้าไพ่ · 52 ใบต่อสำรับ</button>
+                    <strong>ไพ่สั่งวง</strong><span class="gameInfo">จั่วแล้วทำตามหน้าไพ่ · 52 ใบต่อสำรับ</span></button>
+                <button data-game="rush" aria-pressed="false">
+                    <span class="art rushArt" aria-hidden="true"><svg width="46%" height="74%" viewBox="0 0 100 100" fill="none" stroke="white" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"><circle cx="68" cy="15" r="10" fill="white" stroke="none"/><path d="M22 41L39 28 57 34 42 57 65 68 59 90M43 56L27 74H9M57 34L72 47 91 39"/></svg></span>
+                    <strong>Color Rush</strong><span class="gameInfo">วิ่งหาสี · 2–30 คน</span></button>
+                <button data-game="sumo" aria-pressed="false">
+                    <span class="art sumoArt" aria-hidden="true"><i><b></b></i></span>
+                    <strong>Sumo Party</strong><span class="gameInfo">ซูโม่สัตว์ป่วน · 2–12 คน</span></button>
                 <button data-game="golf" aria-pressed="false">
                     <span class="art golfArt" aria-hidden="true"></span>
-                    <strong>Golf 3D</strong>มินิมอลกอล์ฟ 12 หลุม · เล่นเดี่ยวหรือกับเพื่อน</button>
+                    <strong>Golf 3D</strong><span class="gameInfo">มินิมอลกอล์ฟ 12 หลุม · เล่นเดี่ยวหรือกับเพื่อน</span></button>
             </div>
             <label class="packPicker" hidden>จำนวนสำรับ <select id="localPacks"></select></label>
             <div class="homeActions">
-                <button id="screenHost">จอกลาง iPad · สร้างห้องพร้อม QR</button>
-                <button class="main" id="start">เล่นบนเครื่องเดียว　→</button>
+                <div class="clubPick"><small>เกมที่เลือก</small><strong id="clubSelected">ไพ่เอื้องงาม</strong></div>
+                <button id="clubRules">กติกา</button>
+                <button id="screenHost">สร้างห้อง QR</button>
+                <button class="main" id="start">เล่นเครื่องเดียว</button>
             </div>
         </section>
     </main>
@@ -2036,6 +1874,15 @@
             <section id="golfBoard" hidden></section>
             <label class="packPicker" hidden>จำนวนสำรับ <select id="roomPacks"></select><small id="packTip" hidden>เกิน
                     7 คน แนะนำ 2 สำรับ</small></label>
+            <section id="sumoBoard" hidden>
+                <div id="sumoArena"><canvas id="sumoWorld"></canvas><div id="sumoLabels"></div></div>
+                <strong id="sumoHud"></strong>
+                <div id="sumoControls" hidden>
+                    <div id="sumoPad" aria-label="ลากเพื่อเดิน"><i></i></div>
+                    <button id="sumoJump">กระโดด</button><button id="sumoDash">พุ่งชน</button>
+                </div>
+                <div id="sumoResults" hidden></div>
+            </section>
             <button id="begin" hidden class="main">เริ่มเกม</button>
             <div id="mine" hidden>
                 <div id="cover">
@@ -2069,6 +1916,7 @@
                 <ol id="logCards"></ol>
             </dialog>
         </section>
+        <button id="sumoAudioRetry" hidden>♫ แตะเปิดเสียง</button>
         <aside id="roomMusic" hidden>
             <div id="musicQueue">
                 <button id="musicLabel" aria-expanded="false" aria-controls="musicPanel" class="vinyl"
@@ -2167,6 +2015,9 @@
     <script src="games/mouse.js"></script>
     <script src="games/undercover.js"></script>
     <script src="games/dm.js"></script>
+    <script src="games/rush.js"></script>
+    <script src="games/sumo.js"></script>
+    <script src="sumo-ui.js"></script>
     <script src="games/golf.js"></script>
     <script src="golf-3d.js"></script>
     <script src="golf-ui.js"></script>

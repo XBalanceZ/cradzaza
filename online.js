@@ -1770,6 +1770,8 @@
       } else if (s.result) {
         addAction('กลับห้องรอ', () => send('reset'));
       }
+    } else if (arenaMode(s.mode)) {
+      if (!playing) addAction('เริ่ม ' + games[s.mode].title, () => send('start'), s.players.length < 2);
     } else if (s.mode === 'golf') {
       if (s.phase === 'waiting') {
         addAction('เริ่มเกมกอล์ฟ', () => send('start'), s.players.length < games.golf.minPlayers);
@@ -1819,7 +1821,34 @@
     const parent = $(inGame ? 'toolMenu' : 'dmGuide');
     if ($('dmPreferences').parentNode !== parent) parent.append($('dmPreferences'));
   }
+  const arenaMode = mode => mode === 'sumo' || mode === 'rush';
+  function renderSumo(s) {
+    const host = s.you === -1, waiting = s.phase === 'waiting', playing = s.phase === 'playing';
+    $('table').className = 'sumoTable ' + (host ? 'bigScreen ' : '') + (waiting ? 'lobbyWaiting' : 'sumoActive inRound');
+    for (const id of ['stageLive','mine','take','logOpen','spyBoard','mouseBoard','mousePhone','mouseSettings','mouseDecision','mouseTest','golfSettings','dmLobby','dmResult']) $(id).hidden = true;
+    for (const id of ['members','roomStatus','codeLabel','roomCode','roomTitle']) $(id).hidden = !waiting;
+    $('roomRules').hidden = false;
+    $('depart').textContent = host ? 'ปิดห้อง' : 'ออกจากห้อง';
+    $('resetRoom').hidden = !host || waiting;
+    $('begin').hidden = !host || playing;
+    $('begin').disabled = s.players.length < 2;
+    $('begin').textContent = waiting ? 'เริ่ม ' + games[s.mode].title : 'เล่นอีกครั้ง';
+    $('members').textContent = s.players.map(p => p.name).join(' · ');
+    $('roomStatus').textContent = s.players.length + ' / ' + games[s.mode].maxPlayers + ' คน · ' + (s.players.length < 2 ? 'ต้องมีอย่างน้อย 2 คน' : s.mode==='rush'?'วิ่งไปยืนบนสีที่ประกาศ':'ชนคู่แข่งให้ตกเวที');
+    if (waiting && host && $('invite').hidden) {
+      $('invite').hidden = false;
+      showInvite(s.code);
+    }
+    $('invite').hidden = !host || !waiting;
+    SumoUI.update(s);
+    renderRemote(s);
+  }
   function render(s) {
+    if (arenaMode(s.mode) && state?.mode === s.mode && state.code === s.code && state.version === s.version && !s.music && !s.presence && state.isController === s.isController) {
+      state = s;
+      SumoUI.update(s);
+      return;
+    }
     placeDmPreferences(s.mode === 'dm' && s.phase === 'playing');
     roomMusicUI.sync(s, session);
     dmGuideUI.sync(s);
@@ -1836,6 +1865,7 @@
     const changed = state?.mode !== s.mode;
     if (changed || controlChanged) {
       if (changed) {
+        if (arenaMode(state?.mode)) SumoUI.close();
         if (state?.mode === 'mouse') clearMouse();
         if (state?.mode === 'golf') {
           window.GolfApp?.clearOnline();
@@ -1908,6 +1938,7 @@
       $('packTip').hidden = s.names.length <= 7;
     }
     if (canControl && s.phase !== 'playing' && s.mode !== 'mouse') applyRoomSettings(s);
+    if (arenaMode(s.mode)) return renderSumo(s);
     if (s.mode === 'dm') { renderDm(s, previous); renderRemote(s); return }
     if (s.mode === 'mouse') { renderMouse(s, previous); renderRemote(s); return }
     if (s.mode === 'undercover') { renderUndercover(s); renderRemote(s); return }
@@ -1994,6 +2025,11 @@
   };
   $('roundLog').onclose = () => $('logCards').replaceChildren();
   function exit() {
+    if (arenaMode(state?.mode)) {
+      SumoUI.close();
+      $('table').className = '';
+      for (const id of ['roomTitle','members','roomStatus','codeLabel','roomCode']) $(id).hidden = false;
+    }
     placeDmPreferences(false);
     dmGuideUI.sync(null);
     $('switchGame').hidden = true;
@@ -2058,11 +2094,11 @@
   }
   async function send(action, display = false, fields = {}) {
     if ((action === 'create' && display && mode === 'dm') || (state?.mode === 'dm' && state.you === -1 && ['start', 'startNight'].includes(action))) dmGuideUI.unlock();
-    if (action === 'start') ambience.unlock();
+    if (action === 'start' || (action === 'create' && display && mode === 'sumo')) ambience.unlock();
     if (action !== 'state') $('ucRetry').textContent = $('spyRetry').textContent = '';
     if (busy) {
       const mouseReset = action === 'reset' && state?.mode === 'mouse';
-      if ((busy === 'state' || mouseReset) && action !== 'state' && (!queued || mouseReset)) {
+      if ((busy === 'state' || busy === 'sumoMove' || mouseReset) && action !== 'state' && (!queued || mouseReset)) {
         const ballot = ['vote', 'spyVote', 'spyFinalVote'].includes(action);
         // Keep the original vote identity even if polling advances the round.
         if (ballot) fields = { ...fields, version: state.version, roundId: state.roundId, voteId: state.voteId };
@@ -2081,7 +2117,7 @@
       const payload = session ? { ...session, musicRevision: roomMusicUI.revision, settingsRevision, version: state?.version } : { mode, display, name: $('nickname').value, code: $('joinCode').value.trim().toUpperCase() };
       if (action === 'start' && state?.mode === 'ranks') payload.deckCount = Number($('roomPacks').value);
       if (action === 'state' && state) payload.since = state.version;
-      if (!state || state.you === -1 || (state.isController && $('managePlayers').open)) payload.presence = true;
+      if (!state || (state.you === -1 && (!arenaMode(state.mode) || state.phase !== 'playing' || $('managePlayers').open)) || (state.isController && $('managePlayers').open)) payload.presence = true;
       if (state?.mode === 'mouse') {
         payload.roundId = state.roundId;
         if (action === 'start') {
@@ -2126,6 +2162,7 @@
       }
       const result = await response.json();
       if (!response.ok) {
+        if (action === 'sumoMove') { queued = {action:'state',version:state.version}; return }
         if (action === 'golfShoot') window.GolfApp?.abortOnlineShot?.();
         if (response.status === 403 && ['state', 'leave'].includes(action)) {
           exit(); alert(result.error); return;
@@ -2303,8 +2340,13 @@
   }
   $('forget').onclick = () => { if (!busy) exit() };
   function poll() {
-    if (session && !document.hidden && !busy) send('state');
-    setTimeout(poll, state?.you === -1 ? 650 : state?.display ? 1000 : 1500);
+    const live = arenaMode(state?.mode) && state.phase === 'playing';
+    if (session && !document.hidden && !busy) {
+      const input = live && SumoUI.input(state);
+      if (input) send('sumoMove', false, input);
+      else send('state');
+    }
+    setTimeout(poll, live ? 40 : state?.you === -1 ? 650 : state?.display ? 1000 : 1500);
   }
   setTimeout(poll, 1500);
 })();

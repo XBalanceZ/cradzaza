@@ -3621,3 +3621,258 @@ test('golf room API serves 3D web assets, syncs settings, plays shots and switch
   assert.deepEqual(switched.names,['นักกอล์ฟ']);
   await api('leave',host);
 });
+
+import {createSumoEngine} from './sumo-engine.mjs';
+
+test('Sumo Party authenticates moves, caps at 12 and keeps late joiners out until replay',async()=>{
+  const screen=await api('create',{mode:'sumo',display:true});
+  const code=screen.code,host={code,token:screen.token};
+  const join=name=>api('join',{code,name});
+  const a=await join('A'),b=await join('B');
+  const start=await api('start',{...host,version:b.version});
+  const move={code,version:start.version,roundId:start.roundId,x:-1,z:0};
+  await api('sumoMove',{...move,token:screen.token},403);
+  await api('sumoMove',{...move,token:a.token,x:4},400);
+  await api('sumoMove',{...move,token:a.token,roundId:0},409);
+  const s=await api('sumoMove',{...move,token:a.token});
+  assert.equal(s.fighters.length,2);
+  assert.ok(!JSON.stringify(s).includes(b.token));
+  let late;
+  for(let i=0;i<10;i++)late=await join('late'+i);
+  await api('join',{code,name:'over'},400);
+  await api('sumoMove',{...move,version:late.version,token:late.token},403);
+  await api('leave',{code,token:b.token});
+  const end=await api('state',host);
+  assert.equal(end.phase,'finished');
+  assert.equal(end.order[0].name,'A');
+  const replay=await api('start',{...host,version:end.version});
+  assert.equal(replay.fighters.length,11);
+  await api('leave',host);
+});
+
+test('Sumo physics uses server time for dash, jump, ring-out and time limit',()=>{
+  let time=1000;
+  const g=createSumoEngine({now:()=>time,random:()=>0});
+  const a=g.join('A'),b=g.join('B');
+  const state=()=>g.state(-1);
+  const send=(actor,action,fields={})=>{
+    const {version,roundId}=state();
+    g.command(actor,{version,roundId,action,...fields});
+  };
+  send(-1,'start');
+  time=4000;
+  send(a,'sumoMove',{x:1,z:0,dash:true,jump:true});
+  time+=120;
+  const p=state().fighters[0];
+  assert.ok(p.y>0&&p.x>5);
+  send(a,'sumoMove',{x:1,z:0,dash:true,jump:true});
+  assert.equal(state().fighters[0].dash,p.dash);
+  time+=1000;
+  const fall=state();
+  assert.equal(fall.phase,'playing');
+  assert.equal(fall.fighters[0].alive,false);
+  assert.equal(fall.endingAt,fall.fighters[0].fellAt+1400);
+  assert.throws(()=>send(b,'sumoMove',{x:1,z:0}),{status:403});
+  time=fall.endingAt;
+  assert.equal(state().phase,'finished');
+  assert.equal(state().order[0].id,b);
+  send(-1,'start');
+  time+=3000;
+  for(let i=0;i<6;i++){
+    send(a,'sumoMove',{x:-1,z:0});
+    send(b,'sumoMove',{x:1,z:0});
+    time+=200;
+  }
+  assert.ok(state().fighters[0].x>state().fighters[1].x);
+  time+=75000;
+  assert.equal(state().phase,'finished');
+  send(-1,'reset');
+  assert.equal(state().phase,'waiting');
+});
+
+test('Sumo controller maps touch to a unit vector and sends each skill once',()=>{
+  const nodes=new Map(),rolls=[],centers=[],stands=[];
+  let nextFrame,clock=0;
+  function element(){
+    return {style:{},firstElementChild:{style:{}},children:[],append(node){this.children.push(node)},replaceChildren(...nodes){this.children=nodes},remove(){},
+      getBoundingClientRect:()=>({left:0,top:0,width:100,height:100}),setPointerCapture(){},
+      getContext:()=>null,replaceWith(){},clientWidth:390,clientHeight:520};
+  }
+  const getElementById=id=>{
+    if(!nodes.has(id))nodes.set(id,element());
+    return nodes.get(id);
+  };
+  const window={addEventListener(){}};
+  const document={getElementById,addEventListener(){},createElement:()=>({
+    ...element(),getContext:()=>({fillRect(x,y,w,h){stands.push(h)},beginPath(){},ellipse(){},fill(){},clearRect(){},save(){},restore(){},
+      translate(x,y){if(x>0)centers.push(y)},rotate(a){rolls.push(a)}})
+  })};
+  runInNewContext(readFileSync(new URL('./sumo-ui.js',import.meta.url),'utf8'),
+    {window,document,performance:{now:()=>clock},requestAnimationFrame:fn=>{nextFrame=fn;return 1},cancelAnimationFrame(){}});
+  const ui=window.SumoUI;
+  const engine=createSumoEngine({});
+  const id=engine.join('A');
+  engine.join('B');
+  engine.command(-1,{version:engine.state(-1).version,action:'start'});
+  const s=engine.state(id);
+  ui.update(s);
+  const pad=getElementById('sumoPad');
+  pad.onpointerdown({pointerId:1,clientX:130,clientY:50});
+  getElementById('sumoDash').onclick();
+  getElementById('sumoJump').onclick();
+  const move=ui.input(s);
+  assert.ok(move.x===1&&move.z===0&&move.dash&&move.jump);
+  assert.ok(!ui.input(s).dash&&!ui.input(s).jump);
+  pad.onlostpointercapture({pointerId:1});
+  assert.equal(ui.input(s).x,0);
+  assert.equal(ui.input(engine.state(-1)),null);
+  Object.assign(s.fighters[0],{alive:false,fellAt:s.serverNow,x:7});
+  s.endingAt=s.serverNow+1400;
+  ui.update(s);
+  clock=200;nextFrame();
+  clock=650;nextFrame();
+  assert.ok(centers[1]>centers[0]&&rolls[1]>rolls[0]);
+  clock=1350;nextFrame();
+  assert.equal(rolls.length,2);
+  const end={...s,phase:'finished',order:[...s.players].reverse()};
+  ui.update(end);
+  clock+=2000;nextFrame();
+  assert.ok(stands.at(-2)>stands.at(-1));
+  const labels=getElementById('sumoLabels');
+  assert.equal(labels.children.length,2);
+  assert.equal(labels.children[0].textContent,'1 · B');
+  ui.update(end);
+  assert.equal(labels.children.length,2);
+  ui.update({...end,roundId:2,order:[...end.order,{id:'third',name:'C',color:2}]});
+  clock+=2100;nextFrame();
+  assert.equal(labels.children.length,3);
+  assert.ok(stands.at(-3)>stands.at(-2)&&stands.at(-2)>stands.at(-1));
+  ui.update({...end,roundId:3,order:[{id:null,name:'เสมอ'}]});
+  assert.equal(labels.children.length,0);
+  assert.equal(getElementById('sumoResults').children[0].textContent,'เสมอ');
+  ui.update({...s,roundId:4});
+  assert.ok(getElementById('sumoResults').hidden);
+  ui.close();
+  window.games={rush:{palette:['red'],labels:['แดง']}};
+  const rush={...s,mode:'rush',stage:'run',level:1,shift:0,n:6,tiles:Array(36).fill(0),target:0,
+    start:s.serverNow-1000,deadline:s.serverNow+6000,endingAt:0,
+    fighters:[{...s.fighters[0],alive:true,num:1,x:0}]};
+  ui.update(rush);
+  assert.match(getElementById('sumoHud').textContent,/#1 · แดง/);
+  assert.equal(getElementById('sumoDash').textContent,'ผลัก');
+  assert.ok(getElementById('sumoJump').hidden);
+  rush.fighters[0].alive=false;
+  ui.update(rush);
+  nextFrame();
+  assert.equal(ui.input(rush),null);
+  assert.equal(getElementById('sumoControls').style.visibility,'hidden');
+  ui.close();
+});
+
+test('Sumo soundtrack yields to the room queue and ignores a late decode',async()=>{
+  let data,starts=0,stops=0,loads=0;
+  await handle({method:'GET',url:'/audio/sumo/sunset.m4a'},{setHeader(){},end(body){data=body}});
+  assert.equal(data.toString('ascii',4,8),'ftyp');
+  const sound=runInNewContext(readFileSync(new URL('./ambience.js',import.meta.url),'utf8')+'\nambience',{
+    document:{getElementById(){},querySelectorAll:()=>[],addEventListener(){}},
+    addEventListener(){},clearInterval,setTimeout:fn=>fn(),console,
+    fetch:async()=>{loads++;return {ok:true,arrayBuffer:()=>data}},
+    window:{AudioContext:class {
+      state='running';currentTime=0;
+      decodeAudioData(){return Promise.resolve({})}
+      createGain(){return {gain:{setTargetAtTime(){}},connect(){},disconnect(){}}}
+      createBufferSource(){return {connect(){},start(){starts++},stop(){stops++}}}
+    }}
+  });
+  sound.setMode('sumo');
+  sound.queuePlaying(true);
+  await new Promise(setImmediate);
+  assert.equal(starts,0);
+  sound.queuePlaying(false);
+  await new Promise(setImmediate);
+  assert.equal(starts,1);
+  sound.setEnabled(false);
+  assert.equal(stops,1);
+  sound.setEnabled(true);
+  await new Promise(setImmediate);
+  sound.setMode(null);
+  assert.deepEqual([loads,starts,stops],[1,2,2]);
+});
+
+test('Sumo soundtrack retries a failed download and resumes an interrupted screen',async()=>{
+  const button={hidden:true};
+  let attempts=0,plays=0,ctx;
+  const sound=runInNewContext(readFileSync(new URL('./ambience.js',import.meta.url),'utf8')+'\nambience',{
+    document:{getElementById:id=>id==='sumoAudioRetry'?button:null,querySelectorAll:()=>[],addEventListener(){}},
+    addEventListener(){},clearInterval,setTimeout:fn=>fn(),console:{warn(){}},
+    fetch:async()=>({ok:++attempts>1,arrayBuffer:()=>new ArrayBuffer(8)}),
+    window:{AudioContext:class {
+      constructor(){ctx=this}
+      state='suspended';currentTime=0;
+      addEventListener(event,fn){this.changed=fn}
+      async resume(){this.state='running'}
+      async decodeAudioData(){return {}}
+      createGain(){return {gain:{setTargetAtTime(){}},connect(){},disconnect(){}}}
+      createBufferSource(){return {connect(){},start(){plays++},stop(){}}}
+    }}
+  });
+  sound.setMode('sumo');
+  await new Promise(setImmediate);
+  assert.equal(button.hidden,false);
+  button.onclick();
+  await new Promise(setImmediate);
+  assert.equal(plays,1);
+  assert.equal(button.hidden,true);
+  ctx.state='interrupted';ctx.changed();
+  assert.equal(button.hidden,false);
+  button.onclick();
+  await new Promise(setImmediate);
+  assert.equal(ctx.state,'running');
+  assert.equal(button.hidden,true);
+  assert.equal(plays,1);
+});
+
+import {createRushEngine} from './rush-engine.mjs';
+test('Color Rush uses one target, unique seats and server timed tile drops',()=>{
+  for(const [size,n] of [[2,6],[8,8],[16,10],[24,12],[30,14]]){
+    let time=0;
+    const game=createRushEngine({now:()=>time,random:()=>.99999});
+    const ids=Array.from({length:size},(_,i)=>game.join('คน'+i));
+    const state=()=>game.state(-1);
+    game.command(-1,{version:state().version,action:'start'});
+    const s=state();
+    assert.equal(s.n,n);
+    assert.equal(new Set(s.fighters.map(p=>p.num)).size,size);
+    assert.ok(ids.every(id=>game.state(id).target===s.target));
+    const move={action:'sumoMove',x:0,z:0,dash:true,level:1,roundId:s.roundId,version:s.version};
+    time=s.start;
+    assert.throws(()=>game.command(-1,move),{status:403});
+    assert.throws(()=>game.command(ids[0],{...move,x:2}),{status:400});
+    game.command(ids[0],move);
+    assert.equal(state().fighters[0].dash,time+3000);
+    time=s.deadline;
+    const dropped=state();
+    assert.equal(dropped.stage,'drop');
+    for(const p of dropped.fighters){
+      const index=Math.floor((p.z+n)/2)*n+Math.floor((p.x+n)/2);
+      assert.equal(p.alive,s.tiles[index]===s.target);
+    }
+    time+=160000;
+    assert.equal(state().phase,'finished');
+  }
+});
+test('Color Rush room accepts 30 mobile controllers and spectators wait for replay',async()=>{
+  const host=await api('create',{mode:'rush',display:true});
+  const {code,token}=host;
+  let p;
+  for(let i=0;i<29;i++)p=await api('join',{code,name:'A'+i});
+  const start=await api('start',{code,token,version:p.version});
+  assert.equal(start.n,14);
+  const late=await api('join',{code,name:'Late'});
+  await api('join',{code,name:'Full'},400);
+  await api('sumoMove',{code,token:late.token,roundId:start.roundId,version:late.version,x:0,z:0},403);
+  const reset=await api('reset',{code,token,version:late.version});
+  const replay=await api('start',{code,token,version:reset.version});
+  assert.equal(replay.fighters.length,30);
+  await api('leave',{code,token});
+});

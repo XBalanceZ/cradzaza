@@ -40,9 +40,13 @@ import dmGuide from './games/dm-guide.js';
 import {createDmEngine,dmSettings} from './dm-engine.mjs';
 import golf from './games/golf.js';
 import {createGolfEngine} from './golf-engine.mjs';
-const games={dm,party,choice,spy,undercover,mouse,ranks,golf};
+import sumo from './games/sumo.js';
+import {createSumoEngine} from './sumo-engine.mjs';
+import rush from './games/rush.js';
+import {createRushEngine} from './rush-engine.mjs';
+const games={rush,sumo,dm,party,choice,spy,undercover,mouse,ranks,golf};
 const roomModes=new Set(Object.keys(games));
-const engines={dm:createDmEngine,mouse:createMouseEngine,spy:createSpyEngine,undercover:createUndercoverEngine,golf:createGolfEngine};
+const engines={rush:createRushEngine,sumo:createSumoEngine,dm:createDmEngine,mouse:createMouseEngine,spy:createSpyEngine,undercover:createUndercoverEngine,golf:createGolfEngine};
 const controllerEngineActions=new Set(['start','reset','dmInvestigate','dmOpenVote','dmLeader','spyStartTimer','spyCancel','startClues','startVote','startNight','clueDone','golfNextHole']);
 function defaultSettings(mode){
   switch(mode){
@@ -181,9 +185,9 @@ for(const {id,src} of JSON.parse(catalog)){
   if(!/^E[0-9]{3}$/.test(id)||src!==evidenceDir+id+'.webp')throw Error('Invalid evidence path');
   assets.set('/'+src,{type:'image/webp',source:new URL(src,import.meta.url)});
 }
-for(const file of ['games/dm-guide.js','dm-guide-ui.js',
+for(const file of ['audio/sumo/sunset.m4a','games/dm-guide.js','dm-guide-ui.js',
   ...Object.keys(dmGuide).map(id=>'audio/dm/'+id+'.wav'),
-  'docs/dm-04.html','index.html','styles.css','app.js','ambience.js','music.js','online.js','golf-3d.js','golf-ui.js',
+  'docs/dm-04.html','index.html','styles.css','app.js','ambience.js','music.js','online.js','golf-3d.js','golf-ui.js','sumo-ui.js',
   ...['sleep','hour-1','hour-2','hour-3','hour-4','hour-5','hour-6','morning'].map(cue=>'audio/mouse/'+cue+'.m4a'),
   ...Object.keys(games).map(id=>'games/'+id+'.js')]){
   const type={js:'text/javascript',css:'text/css',html:'text/html',m4a:'audio/mp4',wav:'audio/wav'}[file.split('.').pop()];
