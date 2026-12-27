@@ -35,16 +35,19 @@ import {createUndercoverEngine} from './undercover-engine.mjs';
 
 import {createMouseEngine} from './mouse-engine.mjs';
 import mouse from './games/mouse.js';
-const games={party,choice,spy,undercover,mouse,ranks};
+import golf from './games/golf.js';
+import {createGolfEngine} from './golf-engine.mjs';
+const games={party,choice,spy,undercover,mouse,ranks,golf};
 const roomModes=new Set(Object.keys(games));
-const engines={mouse:createMouseEngine,spy:createSpyEngine,undercover:createUndercoverEngine};
-const controllerEngineActions=new Set(['start','reset','spyStartTimer','spyCancel','startClues','startVote','startNight','clueDone']);
+const engines={mouse:createMouseEngine,spy:createSpyEngine,undercover:createUndercoverEngine,golf:createGolfEngine};
+const controllerEngineActions=new Set(['start','reset','spyStartTimer','spyCancel','startClues','startVote','startNight','clueDone','golfNextHole']);
 function defaultSettings(mode){
   switch(mode){
     case 'ranks': return {deckCount:1};
     case 'spy': return {durationMinutes:8,voteMinutes:0.5};
     case 'undercover': return {withWhite:false,clueSeconds:undercover.clueSeconds,voteSeconds:undercover.voteSeconds};
     case 'mouse': return {hourSeconds:mouse.durations[0],voteSeconds:mouse.defaultVoteSeconds,readerCount:null,sleepyCount:null,guardCount:0,accompliceLimit:1};
+    case 'golf': return {courseId:'beginner',holeId:'h1',windMode:'auto',turnOrder:'furthest'};
     default: return {};
   }
 }
@@ -98,6 +101,23 @@ function sanitizeSettings(mode,current,patch={}){
         next[key]=patch[key];
       }
     }
+  }else if(mode==='golf'){
+    if(patch.courseId!==undefined){
+      requireThat(golf.courses.some(c=>c.id===patch.courseId),'คอร์สกอล์ฟไม่ถูกต้อง');
+      next.courseId=patch.courseId;
+    }
+    if(patch.holeId!==undefined){
+      requireThat(Boolean(golf.holeMap[patch.holeId]),'หลุมกอล์ฟไม่ถูกต้อง');
+      next.holeId=patch.holeId;
+    }
+    if(patch.windMode!==undefined){
+      requireThat(golf.windModes.some(w=>w.id===patch.windMode),'โหมดลมไม่ถูกต้อง');
+      next.windMode=patch.windMode;
+    }
+    if(patch.turnOrder!==undefined){
+      requireThat(golf.turnOrders.some(o=>o.id===patch.turnOrder),'รูปแบบลำดับคิวไม่ถูกต้อง');
+      next.turnOrder=patch.turnOrder;
+    }
   }
   return next;
 }
@@ -137,7 +157,11 @@ for(const file of images){
   const webp=file.replace(/\.(jpg|png)$/,'.webp');
   assets.set('/'+webp,{type:'image/webp',body:readFileSync(new URL(webp,import.meta.url))});
 }
-for(const file of ['index.html','styles.css','app.js','ambience.js','music.js','online.js',
+for(const id of ['cover','beginner','classic','pro','master','full12']){
+  const file='output/imagegen/golf/'+id+'.webp';
+  assets.set('/'+file,{type:'image/webp',body:readFileSync(new URL(file,import.meta.url))});
+}
+for(const file of ['index.html','styles.css','app.js','ambience.js','music.js','online.js','golf-3d.js','golf-ui.js',
   ...['sleep','hour-1','hour-2','hour-3','hour-4','hour-5','hour-6','morning'].map(cue=>'audio/mouse/'+cue+'.m4a'),
   ...Object.keys(games).map(id=>'games/'+id+'.js')]){
   const type={js:'text/javascript',css:'text/css',html:'text/html',m4a:'audio/mp4'}[file.split('.').pop()];

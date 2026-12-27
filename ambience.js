@@ -22,7 +22,10 @@ const ambience=(()=>{
       pattern:[0,1,2,0,0,3,0,2, 0,1,0,0,2,0,1,0,
                0,0,2,3,0,1,0,0, 2,0,1,0,0,0,0,0]},
     undercover:{bpm:68,bars:[[38,57,62,65],[34,53,57,62],[43,55,58,62],[45,55,61,64]],
-      pattern:[0,0,3,0,0,1,0,2],wave:'sine',decay:1.25}
+      pattern:[0,0,3,0,0,1,0,2],wave:'sine',decay:1.25},
+    // Breezy minimalist major-9th chords for sunlit 3D golf
+    golf:{bpm:82,bars:[[48,64,67,74],[45,60,64,71],[41,60,64,69],[43,59,62,69]],
+      pattern:[1,0,2,0,3,0,2,0],wave:'sine',decay:1.45}
   };
   themes.ranks=themes.choice;
   let context,bus,timer,mode,active,custom,enabled=true,queued=false;

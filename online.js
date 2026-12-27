@@ -49,6 +49,12 @@
           else el.dataset.pendingValue=String(cfg[keyName]);
         }
       }
+    }else if(s.mode==='golf'){
+      if(cfg.courseId!=null)syncInputValue('golfCourse',cfg.courseId);
+      if(cfg.holeId!=null)syncInputValue('golfHole',cfg.holeId);
+      if(cfg.windMode!=null)syncInputValue('golfWind',cfg.windMode);
+      if(cfg.turnOrder!=null)syncInputValue('golfOrder',cfg.turnOrder);
+      $('golfHoleRow').hidden=$('golfCourse').value!=='single';
     }
   }
 
@@ -1107,6 +1113,57 @@
     }
     updateClock();
   }
+  function initGolfSettings(){
+    if(!games.golf || !$('golfCourse')?.options || $('golfCourse').options.length)return;
+    for(const c of games.golf.courses)$('golfCourse').add(new Option(c.name,c.id));
+    for(const h of games.golf.holes)$('golfHole').add(new Option('#'+h.number+' '+h.name+' (พาร์ '+h.par+')',h.id));
+    for(const w of games.golf.windModes)$('golfWind').add(new Option(w.name,w.id));
+    for(const o of games.golf.turnOrders)$('golfOrder').add(new Option(o.name,o.id));
+  }
+  initGolfSettings();
+  function sendGolfSettings(){
+    $('golfHoleRow').hidden=$('golfCourse').value!=='single';
+    if(state?.display && state.mode==='golf'){
+      pushSettings({
+        courseId:$('golfCourse').value,
+        holeId:$('golfHole').value,
+        windMode:$('golfWind').value,
+        turnOrder:$('golfOrder').value
+      });
+    }
+  }
+  for(const id of ['golfCourse','golfHole','golfWind','golfOrder'])$(id).onchange=sendGolfSettings;
+  function renderGolf(s){
+    const host=s.you===-1, waiting=s.phase==='waiting', playing=s.phase!=='waiting';
+    $('table').className=waiting?(host?'bigScreen lobbyWaiting':'lobbyWaiting'):(host?'bigScreen started golfPlaying':'golfPlaying');
+    $('roomRules').hidden=false;
+    if($('golfScoreOpen'))$('golfScoreOpen').hidden=waiting;
+    if($('golfSoundToggle')){
+      $('golfSoundToggle').hidden=false;
+      $('golfSoundToggle').textContent=window.GolfApp?.isSoundEnabled?.()===false?'เปิดเสียง':'ปิดเสียง';
+    }
+    $('logOpen').hidden=true;
+    $('resetRoom').hidden=!host||waiting;
+    $('depart').textContent=host?'ปิดห้อง':'ออกจากห้อง';
+    for(const id of ['stageLive','mine','take','ucBoard','spyBoard','mousePhone','mouseBoard','mouseDecision','mouseSettings','mouseTest'])$(id).hidden=true;
+    $('golfSettings').hidden=!host||playing;
+    $('golfHoleRow').hidden=$('golfCourse').value!=='single';
+    $('begin').hidden=!host||playing;
+    $('begin').disabled=s.players.length<games.golf.minPlayers;
+    $('begin').textContent='เริ่มเกมกอล์ฟ';
+    $('members').hidden=playing;
+    $('roomStatus').hidden=playing;
+    $('codeLabel').hidden=playing;
+    $('roomCode').hidden=playing;
+    $('roomTitle').hidden=playing;
+    $('members').textContent=s.players.map(p=>p.name+(p.id===s.you?' (คุณ)':'')).join('　·　');
+    $('roomStatus').textContent=s.players.length<1?'สแกน QR เพื่อเข้าห้อง (เล่นได้ตั้งแต่ 1 คนขึ้นไป)':
+      (host?'พร้อมออกรอบแล้ว · ':'รอจอกลางเริ่มเกม · ')+s.players.length+' คน';
+    const showQR=host;
+    if(showQR && $('invite').hidden){$('invite').hidden=false;showInvite(s.code);}
+    $('invite').hidden=!showQR;
+    GolfApp.syncOnline(s,send);
+  }
   function restoreRemoteNodes(){
     const packWrap=$('roomPacks').parentElement;
     if(packWrap.parentNode!==$('table'))$('table').insertBefore(packWrap,$('begin'));
@@ -1114,6 +1171,7 @@
     if($('ucDuration').parentNode!==$('ucBoard'))$('ucBoard').insertBefore($('ucDuration'),$('ucActions'));
     if($('ucOption').parentNode!==$('ucBoard'))$('ucBoard').insertBefore($('ucOption'),$('ucActions'));
     if($('mouseSettings').parentNode!==$('table'))$('table').insertBefore($('mouseSettings'),$('mouseTest'));
+    if($('golfSettings').parentNode!==$('table'))$('table').insertBefore($('golfSettings'),$('golfBoard'));
     if($('switchGame').parentNode!==$('toolMenu'))$('toolItems').before($('switchGame'));
   }
   function renderRemote(s){
@@ -1147,6 +1205,11 @@
     }else if(s.mode==='mouse' && s.phase==='waiting'){
       $('mouseSettings').hidden=false;
       slot.append($('mouseSettings'));
+      hasSettings=true;
+    }else if(s.mode==='golf' && s.phase==='waiting'){
+      $('golfSettings').hidden=false;
+      $('golfHoleRow').hidden=$('golfCourse').value!=='single';
+      slot.append($('golfSettings'));
       hasSettings=true;
     }
     $('remoteSettingsSection').hidden=!hasSettings;
@@ -1204,6 +1267,14 @@
       }else if(s.result){
         addAction('กลับห้องรอ',()=>send('reset'));
       }
+    }else if(s.mode==='golf'){
+      if(s.phase==='waiting'){
+        addAction('เริ่มเกมกอล์ฟ',()=>send('start'),s.players.length<games.golf.minPlayers);
+      }else if(s.stage==='holeEnd'){
+        addAction('ไปหลุมถัดไป →',()=>send('golfNextHole'));
+      }else if(s.stage==='finished'){
+        addAction('เล่นอีกรอบ',()=>send('start'));
+      }
     }else{
       if(!playing){
         addAction(s.phase==='waiting'?'เริ่มเกม':'เล่นอีกรอบ',()=>send('start'),s.names.length<1);
@@ -1257,6 +1328,12 @@
     if(changed || controlChanged){
       if(changed){
         if(state?.mode==='mouse')clearMouse();
+        if(state?.mode==='golf'){
+          window.GolfApp?.clearOnline();
+          $('golfSettings').hidden=true;
+          if($('golfScoreOpen'))$('golfScoreOpen').hidden=true;
+          if($('golfSoundToggle'))$('golfSoundToggle').hidden=true;
+        }
         $('ucBoard').hidden=true;
         $('ucScores').hidden=true;
         $('ucScores').open=false;
@@ -1273,7 +1350,7 @@
           $('table').className='';
           names.clear();
           for(const id of ['spyMenuOpen','spyBoard'])$(id).hidden=true;
-          for(const id of ['roomTitle','members','roomStatus','codeLabel'])$(id).hidden=false;
+          for(const id of ['roomTitle','members','roomStatus','codeLabel','roomCode'])$(id).hidden=false;
         }
       }
       $('switchGame').open=false;
@@ -1323,6 +1400,7 @@
     if(s.mode==='mouse'){renderMouse(s,previous);renderRemote(s);return}
     if(s.mode==='undercover'){renderUndercover(s);renderRemote(s);return}
     if(s.mode==='spy'){renderSpy(s);renderRemote(s);return}
+    if(s.mode==='golf'){renderGolf(s);renderRemote(s);return}
     $('members').textContent=s.names.map((n,i)=>n+(i===s.you?' (คุณ)':'')+(i===0&&!s.display?' ♛':'')).join('　·　');
     const waiting=s.phase==='waiting',playing=s.phase==='playing';
     $('table').classList.remove('waitingRoom');
@@ -1387,6 +1465,11 @@
   }
   $('logOpen').onclick=()=>{fillLog();$('roundLog').showModal()};
   $('roomRules').onclick=()=>{if(state)showRules(games[state.mode])};
+  if($('golfScoreOpen'))$('golfScoreOpen').onclick=()=>window.GolfApp?.openScorecard?.();
+  if($('golfSoundToggle'))$('golfSoundToggle').onclick=()=>{
+    const on=window.GolfApp?.toggleSound?.();
+    $('golfSoundToggle').textContent=on===false?'เปิดเสียง':'ปิดเสียง';
+  };
   $('spyStartTimer').onclick=()=>send('spyStartTimer');
   $('resetRoom').onclick=()=>{
     if(confirm(state?.mode==='undercover'?'ยกเลิกรอบนี้และเก็บคะแนนสะสมไว้?':'รีเซ็ตเกมและกลับห้องรอ? คะแนน/ไพ่ของรอบนี้จะถูกล้าง'))send('reset');
@@ -1404,6 +1487,14 @@
       clearMouse();
       $('table').className='';
       $('roomStatus').hidden=$('members').hidden=false;
+    }
+    if(state?.mode==='golf'){
+      window.GolfApp?.clearOnline();
+      $('golfSettings').hidden=true;
+      if($('golfScoreOpen'))$('golfScoreOpen').hidden=true;
+      if($('golfSoundToggle'))$('golfSoundToggle').hidden=true;
+      $('table').className='';
+      for(const id of ['roomTitle','members','roomStatus','codeLabel','roomCode'])$(id).hidden=false;
     }
     if(state?.mode==='undercover'){
       $('table').className='';
@@ -1461,6 +1552,8 @@
         // Keep the original vote identity even if polling advances the round.
         if(ballot)fields={...fields,version:state.version,roundId:state.roundId,voteId:state.voteId};
         queued={action,version:state?.version,display,fields,ballot,code:state?.code,mode:state?.mode,mouseReset,roundId:state?.roundId};
+      }else if(action==='golfShoot'){
+        window.GolfApp?.abortOnlineShot?.();
       }
       return;
     }
@@ -1493,6 +1586,15 @@
           payload.voteMinutes=Number($('spyVoteMinutes').value);
         }
       }
+      if(state?.mode==='golf'){
+        payload.roundId=state.roundId;
+        if(action==='start'){
+          payload.courseId=$('golfCourse').value;
+          payload.holeId=$('golfHole').value;
+          payload.windMode=$('golfWind').value;
+          payload.turnOrder=$('golfOrder').value;
+        }
+      }
       const post=body=>fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify(body),signal:AbortSignal.timeout(8000)});
       let response=await post({...payload,...fields,action});
@@ -1507,10 +1609,11 @@
       }
       const result=await response.json();
       if(!response.ok){
+        if(action==='golfShoot')window.GolfApp?.abortOnlineShot?.();
         if(response.status===403 && ['state','leave'].includes(action)){
           exit();alert(result.error);return;
         }
-        if(response.status===409 && state?.mode==='mouse'){
+        if(response.status===409 && (state?.mode==='mouse'||state?.mode==='golf')){
           queued={action:'state',version:state.version};
         }
         if(response.status===409 && state?.mode==='undercover'){
@@ -1542,6 +1645,7 @@
       message.textContent='';
       render(result);
     }catch{
+      if(action==='golfShoot')window.GolfApp?.abortOnlineShot?.();
       message.textContent=session?'เชื่อมต่อไม่ได้ กำลังลองใหม่…':'เชื่อมต่อไม่ได้ ตรวจสอบว่าเว็บเปิดผ่าน server.mjs';
     }finally{
       busy=false;
@@ -1552,6 +1656,7 @@
         pending.roundId===state.roundId && state.phase!=='waiting';
       if(pending && session && (pending.mouseReset?sameMouseRound:pending.version===state?.version || sameGameVote))
         send(pending.action,pending.display,pending.fields);
+      else if(pending?.action==='golfShoot')window.GolfApp?.abortOnlineShot?.();
       else if(pending && state?.mode==='undercover')$('ucRetry').textContent='สถานะเปลี่ยน กรุณาตรวจแล้วส่งใหม่';
       else if(pending && state?.mode==='spy' && state.private)
         $('spyRetry').textContent='สถานะห้องเปลี่ยน คำสั่งยังไม่สำเร็จ กรุณาตรวจคิวแล้วลองใหม่';

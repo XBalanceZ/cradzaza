@@ -7,6 +7,8 @@ import {runInNewContext} from 'node:vm';
 import spy from './games/spy.js';
 import {createSpyEngine,spyAliases} from './spy-engine.mjs';
 import {createUndercoverEngine} from './undercover-engine.mjs';
+import golf from './games/golf.js';
+import {createGolfEngine} from './golf-engine.mjs';
 
 function spyRoom(count=3,pick=()=>0){
   let time=1000;
@@ -1640,7 +1642,8 @@ test('game artwork uses cacheable WebP while room responses stay private',async(
     'card-back',
     ...['cover','card-back','cheese','cheese-gone','thief','letter','villager','accomplice','sleepy','guard'].map(id=>'output/imagegen/mouse/'+id),
     ...['cover','card-back','civilian','undercover','mr-white'].map(id=>'output/imagegen/undercover/'+id),
-    ...['spy','card-back',...spy.locations.flatMap(l=>l.jobs.map(j=>j.id))].map(id=>'output/imagegen/spyfall/cropped/'+id)
+    ...['spy','card-back',...spy.locations.flatMap(l=>l.jobs.map(j=>j.id))].map(id=>'output/imagegen/spyfall/cropped/'+id),
+    ...['cover','beginner','classic','pro','master','full12'].map(id=>'output/imagegen/golf/'+id)
   ];
   for(const path of paths){
     const headers={};
@@ -2291,5 +2294,249 @@ test('controller phone syncs settings, controls games and music, without leaking
   assert.ok(mousePreview.private?.hour>=1);
   const mouseSleep=await api('startNight',{...ctrl,version:mousePreview.version,roundId:mousePreview.roundId});
   assert.equal(mouseSleep.stage,'sleep');
+  await api('leave',host);
+});
+
+test('golf catalog, 12 holes, bridges, 7 traps and deterministic 3D physics',()=>{
+  const browser={};
+  runInNewContext(readFileSync(new URL('./games/golf.js',import.meta.url),'utf8'),{window:browser});
+  assert.equal(browser.games.golf.title,golf.title);
+  assert.equal(golf.holes.length,12);
+  assert.equal(golf.courses.length,6);
+  assert.equal(golf.getCourseHoles('full12').length,12);
+  assert.equal(golf.getCourseHoles('master').join(','),'h10,h11,h12');
+  assert.equal(golf.getCourseHoles('single','h10').join(','),'h10');
+  for(const h of golf.holes){
+    assert.equal(golf.surfaceAt(h,h.tee.x,h.tee.z),'tee',h.id+' tee must be on tee');
+    assert.equal(golf.surfaceAt(h,h.cup.x,h.cup.z),'green',h.id+' cup must be on green');
+    assert.equal(h.maxStrokes,h.par*2);
+    // Every bridge sits flush above terrain across its ENTIRE span x width (never sunken!)
+    for(const br of (h.bridges||[])){
+      const bg=golf.bridgeGeom(h,br);
+      for(let i=0;i<=16;i++){
+        const t=i/16, along=(t-0.5)*bg.span, deckY=golf.bridgeDeckY(h,br,t);
+        for(const a of [-0.5,0,0.5]){
+          const pt=bg.toWorld(a*bg.width,along);
+          assert.ok(deckY>=golf.terrainElevationAt(h,pt.x,pt.z)+0.25,`${h.id} bridge sunken at t=${t}`);
+        }
+      }
+      assert.ok(golf.bridgeDeckY(h,br,0.5)>h.waterLevel+1.8,`${h.id} bridge arch too low`);
+    }
+    // Every boost pad rests on solid dry ground well clear of cliffs and bridges (zero clipping!)
+    for(const pad of (h.boostPads||[])){
+      const rot=pad.rot||0, cs=Math.cos(rot), sn=Math.sin(rot);
+      for(const sx of [-0.5,0,0.5])for(const sz of [-0.5,0,0.5]){
+        const wx=pad.x+sx*pad.w*cs-sz*pad.d*sn, wz=pad.z+sx*pad.w*sn+sz*pad.d*cs;
+        assert.ok(golf.terrainElevationAt(h,wx,wz)>=0.5,`${h.id} boost pad clips cliff`);
+        assert.ok(!(h.bridges||[]).some(b=>golf.inShape(b,wx,wz)),`${h.id} boost pad overlaps bridge`);
+      }
+    }
+  }
+  // Deterministic flight & cup drop
+  const h1=golf.holeMap.h1;
+  const ang1=golf.angleToCup(h1,h1.tee);
+  const simA=golf.simulateShot(h1,h1.tee,ang1,0.85,{speed:0,angle:0},'loft',0.5);
+  const simB=golf.simulateShot(h1,h1.tee,ang1,0.85,{speed:0,angle:0},'loft',0.5);
+  assert.deepEqual(simA.endPos,simB.endPos);
+  assert.equal(simA.outcome,simB.outcome);
+  // Short & medium putts on green roll responsively and hole cleanly without stalling
+  for(const dist of [4,6,10]){
+    const nearCup={x:h1.cup.x,z:h1.cup.z+dist};
+    const putt=golf.simulateShot(h1,nearCup,golf.angleToCup(h1,nearCup),golf.estimatePower(h1,nearCup,'putt'),{speed:0,angle:0},'putt');
+    assert.equal(putt.outcome,'holed',`green putt ${dist}y should hole`);
+    assert.ok(putt.frames.length<=65,`green putt ${dist}y should not stall`);
+  }
+  // No downhill micro-hover / frozen frame tail on any of the 12 holes
+  for(const h of golf.holes){
+    for(const p of [0.25,0.55,0.85]){
+      const s=golf.simulateShot(h,h.tee,golf.angleToCup(h,h.tee),p,h.defaultWind,'loft',0.5);
+      let tail=0;
+      for(let i=s.frames.length-1;i>0;i--){
+        const a=s.frames[i],b=s.frames[i-1];
+        if(Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)<0.04)tail++;
+        else break;
+      }
+      assert.ok(s.frames.length<=210,`${h.id} p=${p} too many frames (${s.frames.length})`);
+      assert.ok(tail<=6,`${h.id} p=${p} frozen tail (${tail})`);
+    }
+  }
+  // 1. Bumper bounce includes bumperIdx for Squash & Stretch VFX
+  const bump=golf.simulateShot(h1,{x:-6.5,z:16},0,0.55,{speed:0,angle:0},'putt',0);
+  const bumpEv=bump.events.find(e=>e.type==='bumper');
+  assert.ok(bumpEv && bumpEv.kind==='mushroom' && bumpEv.bumperIdx===0,'bumper should include mushroom bumperIdx');
+  // 2. Sticky mud reduces exit distance drastically compared to fairway
+  const h2=golf.holeMap.h2;
+  const mudPos={x:h2.mudPatches[0].x,z:h2.mudPatches[0].z};
+  assert.equal(golf.surfaceAt(h2,mudPos.x,mudPos.z),'mud');
+  const mudShot=golf.simulateShot(h2,mudPos,0,0.8,{speed:0,angle:0},'loft',0);
+  const fwShot=golf.simulateShot(h2,{x:0,z:30},0,0.8,{speed:0,angle:0},'loft',0);
+  assert.ok(Math.hypot(mudShot.endPos.x-mudPos.x,mudShot.endPos.z-mudPos.z)<Math.hypot(fwShot.endPos.x,fwShot.endPos.z-30)*0.45);
+  // 3. Boost pad fires event & accelerates ball
+  const h3=golf.holeMap.h3;
+  const boost=golf.simulateShot(h3,{x:-13,z:4},0,0.45,{speed:0,angle:0},'putt',0);
+  assert.ok(boost.events.some(e=>e.type==='boost'),'boost pad should trigger');
+  // 4. Wind fan pushes ball laterally inside corridor
+  const h5=golf.holeMap.h5;
+  const fan=golf.simulateShot(h5,{x:-24,z:32},0,0.5,{speed:0,angle:0},'putt',0);
+  assert.ok(fan.events.some(e=>e.type==='fan'),'fan should trigger');
+  assert.ok(fan.endPos.x>-10,'fan should push ball strongly right');
+  // 5. Paired warp portals teleport cleanly with color + entry/exit VFX coordinates (and h11 has distinct blue vs pink portals!)
+  const h6=golf.holeMap.h6;
+  const warp=golf.simulateShot(h6,{x:-2,z:36},0,0.4,{speed:0,angle:0},'putt',0);
+  const pEv=warp.events.find(e=>e.type==='portal');
+  assert.ok(pEv && pEv.color==='#38bdf8' && pEv.fromX!==undefined && pEv.toZ<-40,'portal should emit color and from/to coords');
+  assert.ok(warp.endPos.z<-40,'portal should teleport near green');
+  const h11=golf.holeMap.h11;
+  assert.notEqual(h11.portals[0].color,h11.portals[1].color,'h11 twin portals must have distinct colors');
+  // 6. Rotating windmill opens vs blocks deterministically by shotTime
+  const h10=golf.holeMap.h10;
+  const wmOpen=golf.simulateShot(h10,{x:0,z:9},0,0.55,{speed:0,angle:0},'putt',0.6);
+  const wmBlocked=golf.simulateShot(h10,{x:0,z:9},0,0.55,{speed:0,angle:0},'putt',0.0);
+  assert.ok(wmOpen.endPos.z<0,'windmill open phase should let ball pass through');
+  assert.ok(wmBlocked.endPos.z>3,'windmill blocked phase should bounce ball back');
+  // 7. Moving wall opens vs blocks deterministically by shotTime
+  const h8=golf.holeMap.h8;
+  const mwOpen=golf.simulateShot(h8,{x:-6,z:34},0,0.65,{speed:0,angle:0},'putt',0.75);
+  const mwBlocked=golf.simulateShot(h8,{x:-6,z:34},0,0.65,{speed:0,angle:0},'putt',0.0);
+  assert.ok(mwOpen.endPos.z<23,'moving wall open phase should let ball pass');
+  assert.ok(mwBlocked.endPos.z>24,'moving wall blocked phase should stop/bounce ball');
+  // Water penalty on Island Green (h7) shooting sideways into ocean returns to start with +1 penalty
+  const h7=golf.holeMap.h7;
+  const splash=golf.simulateShot(h7,h7.tee,Math.PI*0.5,0.6,{speed:0,angle:0},'loft',0);
+  assert.equal(splash.outcome,'water');
+  assert.equal(splash.penalty,1);
+  assert.deepEqual(splash.endPos,h7.tee);
+  // OB penalty shooting backwards off island
+  const ob=golf.simulateShot(h1,h1.tee,Math.PI,1.0,{speed:0,angle:0},'loft',0);
+  assert.equal(ob.outcome,'ob');
+  assert.equal(ob.penalty,1);
+  assert.deepEqual(ob.endPos,h1.tee);
+  // Bunker reduces shot distance compared to fairway
+  const bPos={x:h1.bunkers[0].x,z:h1.bunkers[0].z};
+  assert.equal(golf.surfaceAt(h1,bPos.x,bPos.z),'bunker');
+  const bShot=golf.simulateShot(h1,bPos,0,0.8,{speed:0,angle:0},'loft',0);
+  const fShot=golf.simulateShot(h1,h1.tee,0,0.8,{speed:0,angle:0},'loft',0);
+  assert.ok(Math.hypot(bShot.endPos.x-bPos.x,bShot.endPos.z-bPos.z) < Math.hypot(fShot.endPos.x-h1.tee.x,fShot.endPos.z-h1.tee.z));
+});
+
+test('golf engine handles solo, multiplayer honors, furthest-from-hole, shotTime, max score and departures',()=>{
+  const g=createGolfEngine({code:'GOLF1234'});
+  const p1=g.join('หนึ่ง');
+  // Starts with 1 player (solo) on single lengthened hole h1
+  let s=g.state(-1);
+  g.command(-1,{action:'start',version:s.version,roundId:s.roundId,courseId:'single',holeId:'h1',windMode:'off'});
+  s=g.state(-1);
+  assert.equal(s.phase,'playing');
+  assert.equal(s.turnId,p1);
+  // Screen cannot shoot; wrong power or invalid shotTime rejected
+  assert.throws(()=>g.command(-1,{action:'golfShoot',version:s.version,roundId:s.roundId,angle:0,power:0.5}),{status:403});
+  assert.throws(()=>g.command(p1,{action:'golfShoot',version:s.version,roundId:s.roundId,angle:0,power:2}),{status:400});
+  assert.throws(()=>g.command(p1,{action:'golfShoot',version:s.version,roundId:s.roundId,angle:0,power:0.5,shotTime:-1}),{status:400});
+  // Play h1 to completion in <= 3 strokes using shotTime sync
+  const h1=golf.holeMap.h1;
+  while(g.state(-1).stage==='aiming'){
+    const cur=g.state(-1);
+    const me=cur.players.find(p=>p.id===p1);
+    const ang=golf.angleToCup(h1,me.ball);
+    const mode=golf.defaultShotType(h1,me.ball);
+    const pwr=golf.estimatePower(h1,me.ball,mode);
+    g.command(p1,{action:'golfShoot',version:cur.version,roundId:cur.roundId,angle:ang,power:pwr,shotType:mode,shotTime:1.25});
+  }
+  s=g.state(-1);
+  assert.equal(s.phase,'finished');
+  assert.equal(s.lastShot.shotTime,1.25);
+  assert.ok(s.players[0].total>=2 && s.players[0].total<=4,'lengthened h1 should finish in 2-4 strokes');
+
+  // Now 2-player multiplayer test on beginner (3 holes)
+  const p2=g.join('สอง');
+  s=g.state(-1);
+  g.command(-1,{action:'start',version:s.version,roundId:s.roundId,courseId:'beginner',windMode:'off',turnOrder:'furthest'});
+  s=g.state(-1);
+  assert.equal(s.turnId,p1);
+  // p2 cannot shoot out of turn
+  assert.throws(()=>g.command(p2,{action:'golfShoot',version:s.version,roundId:s.roundId,angle:0,power:0.5}),{status:403});
+  // p1 shoots weakly (short), p2 shoots well (closer) -> p1 is furthest so p1 goes next!
+  g.command(p1,{action:'golfShoot',version:s.version,roundId:s.roundId,angle:0,power:0.35,shotType:'loft'});
+  s=g.state(-1);
+  assert.equal(s.turnId,p2);
+  g.command(p2,{action:'golfShoot',version:s.version,roundId:s.roundId,angle:0,power:0.85,shotType:'loft'});
+  s=g.state(-1);
+  assert.equal(s.turnId,p1);
+  // Late joiner watches without entering active roster
+  const p3=g.join('สาม');
+  s=g.state(p3);
+  assert.equal(s.players.find(p=>p.id===p3).active,false);
+  // Force p1 into OB until hitting maxStrokes (Rule 21.2 cap = 6 on Par 3)
+  while(g.state(-1).turnId===p1 && g.state(-1).stage==='aiming'){
+    const cur=g.state(-1);
+    g.command(p1,{action:'golfShoot',version:cur.version,roundId:cur.roundId,angle:Math.PI,power:1.0,shotType:'loft'});
+  }
+  s=g.state(-1);
+  const p1State=s.players.find(p=>p.id===p1);
+  assert.equal(p1State.holed,true);
+  assert.equal(p1State.maxed,true);
+  assert.equal(p1State.strokes,6);
+  // p2 finishes hole 1 in <= 4 strokes -> p2 wins Honors on hole 2!
+  assert.equal(s.turnId,p2);
+  while(g.state(-1).stage==='aiming'){
+    const cur=g.state(-1);
+    const me=cur.players.find(p=>p.id===p2);
+    const ang=golf.angleToCup(h1,me.ball);
+    const mode=golf.defaultShotType(h1,me.ball);
+    const pwr=golf.estimatePower(h1,me.ball,mode);
+    g.command(p2,{action:'golfShoot',version:cur.version,roundId:cur.roundId,angle:ang,power:pwr,shotType:mode});
+  }
+  s=g.state(-1);
+  assert.equal(s.stage,'holeEnd');
+  g.command(-1,{action:'golfNextHole',version:s.version,roundId:s.roundId});
+  s=g.state(-1);
+  assert.equal(s.holeIndex,1);
+  assert.equal(s.turnId,p2); // Honors!
+  // Active player leaves -> remaining player takes turn cleanly
+  g.leave(p2);
+  s=g.state(-1);
+  assert.equal(s.turnId,p1);
+});
+
+test('golf room API serves 3D web assets, syncs settings, plays shots and switches games',async()=>{
+  async function get(url,status){
+    const res={statusCode:200,setHeader(){},end(body){this.body=body}};
+    await handle({method:'GET',url},res);
+    assert.equal(res.statusCode,status,url);
+    return res.body;
+  }
+  for(const path of ['/games/golf.js','/golf-3d.js','/golf-ui.js']){
+    await get(path,200);
+  }
+  await get('/golf-engine.mjs',404);
+
+  const created=await api('create',{mode:'golf',display:true});
+  const host={code:created.code,token:created.token};
+  const inv=await api('invite',host);
+  assert.ok(inv.url.includes('#join='+host.code));
+  const p1=await api('join',{code:host.code,name:'นักกอล์ฟ'});
+  const ctrl={code:host.code,token:p1.token};
+  // Controller phone updates course & wind settings to new Master hole h10
+  const updated=await api('updateSettings',{...ctrl,settings:{courseId:'single',holeId:'h10',windMode:'off',turnOrder:'round'}});
+  assert.equal(updated.settings.courseId,'single');
+  assert.equal(updated.settings.holeId,'h10');
+  assert.equal((await api('state',host)).settings.holeId,'h10');
+  // Controller starts round
+  let s=await api('state',ctrl);
+  const started=await api('start',{...ctrl,version:s.version,roundId:s.roundId});
+  assert.equal(started.phase,'playing');
+  assert.equal(started.holeId,'h10');
+  assert.equal(started.turnId,p1.you);
+  // Shoot with shotTime on Master hole h10
+  const h10=golf.holeMap.h10;
+  const afterShot=await api('golfShoot',{...ctrl,version:started.version,roundId:started.roundId,
+    angle:golf.angleToCup(h10,h10.tee),power:0.75,shotType:'loft',shotTime:2.4});
+  assert.equal(afterShot.lastShot.holeId,'h10');
+  assert.equal(afterShot.lastShot.actorId,p1.you);
+  assert.equal(afterShot.lastShot.shotTime,2.4);
+  // Switch back to party cleanly keeping seats and increasing version
+  const switched=await api('switchGame',{...ctrl,version:afterShot.version,mode:'party'});
+  assert.equal(switched.mode,'party');
+  assert.deepEqual(switched.names,['นักกอล์ฟ']);
   await api('leave',host);
 });
