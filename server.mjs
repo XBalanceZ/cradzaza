@@ -35,14 +35,18 @@ import {createUndercoverEngine} from './undercover-engine.mjs';
 
 import {createMouseEngine} from './mouse-engine.mjs';
 import mouse from './games/mouse.js';
+import dm from './games/dm.js';
+import dmGuide from './games/dm-guide.js';
+import {createDmEngine,dmSettings} from './dm-engine.mjs';
 import golf from './games/golf.js';
 import {createGolfEngine} from './golf-engine.mjs';
-const games={party,choice,spy,undercover,mouse,ranks,golf};
+const games={dm,party,choice,spy,undercover,mouse,ranks,golf};
 const roomModes=new Set(Object.keys(games));
-const engines={mouse:createMouseEngine,spy:createSpyEngine,undercover:createUndercoverEngine,golf:createGolfEngine};
-const controllerEngineActions=new Set(['start','reset','spyStartTimer','spyCancel','startClues','startVote','startNight','clueDone','golfNextHole']);
+const engines={dm:createDmEngine,mouse:createMouseEngine,spy:createSpyEngine,undercover:createUndercoverEngine,golf:createGolfEngine};
+const controllerEngineActions=new Set(['start','reset','dmInvestigate','dmOpenVote','dmLeader','spyStartTimer','spyCancel','startClues','startVote','startNight','clueDone','golfNextHole']);
 function defaultSettings(mode){
   switch(mode){
+    case 'dm': return {auto:true};
     case 'ranks': return {deckCount:1};
     case 'spy': return {durationMinutes:8,voteMinutes:0.5};
     case 'undercover': return {withWhite:false,clueSeconds:undercover.clueSeconds,voteSeconds:undercover.voteSeconds};
@@ -161,10 +165,28 @@ for(const id of ['cover','beginner','classic','pro','master','full12']){
   const file='output/imagegen/golf/'+id+'.webp';
   assets.set('/'+file,{type:'image/webp',body:readFileSync(new URL(file,import.meta.url))});
 }
-for(const file of ['index.html','styles.css','app.js','ambience.js','music.js','online.js','golf-3d.js','golf-ui.js',
+for(const file of ['cover','night','investigation']){
+  const path='output/imagegen/dm/'+file+'.webp';
+  assets.set('/'+path,{type:'image/webp',source:new URL(path,import.meta.url)});
+}
+for(const [id,name] of Object.entries({back:'back',civilian:'สามัญชน',...dm.roles})){
+  assets.set('/output/imagegen/dm/roles/'+id+'.webp',{
+    type:'image/webp',source:new URL('output/imagegen/dm/roles/'+name+'.webp',import.meta.url)
+  });
+}
+const evidenceDir='output/imagegen/dm/evidence/';
+const catalog=readFileSync(new URL(evidenceDir+'index.json',import.meta.url));
+assets.set('/'+evidenceDir+'index.json',{type:'application/json',body:catalog});
+for(const {id,src} of JSON.parse(catalog)){
+  if(!/^E[0-9]{3}$/.test(id)||src!==evidenceDir+id+'.webp')throw Error('Invalid evidence path');
+  assets.set('/'+src,{type:'image/webp',source:new URL(src,import.meta.url)});
+}
+for(const file of ['games/dm-guide.js','dm-guide-ui.js',
+  ...Object.keys(dmGuide).map(id=>'audio/dm/'+id+'.wav'),
+  'docs/dm-04.html','index.html','styles.css','app.js','ambience.js','music.js','online.js','golf-3d.js','golf-ui.js',
   ...['sleep','hour-1','hour-2','hour-3','hour-4','hour-5','hour-6','morning'].map(cue=>'audio/mouse/'+cue+'.m4a'),
   ...Object.keys(games).map(id=>'games/'+id+'.js')]){
-  const type={js:'text/javascript',css:'text/css',html:'text/html',m4a:'audio/mp4'}[file.split('.').pop()];
+  const type={js:'text/javascript',css:'text/css',html:'text/html',m4a:'audio/mp4',wav:'audio/wav'}[file.split('.').pop()];
   assets.set('/'+file,{type,body:readFileSync(new URL(file,import.meta.url))});
 }
 assets.set('/',assets.get('/index.html'));
@@ -310,6 +332,14 @@ function play(request,origin){
     requireThat(r.screenToken && canControl,'เฉพาะจอกลางหรือผู้คุมจอกลาง',403);
     const phase=r.engine?r.engine.state(-1).phase:r.phase;
     requireThat(phase!=='playing','ปรับตั้งค่าได้เฉพาะตอนยังไม่เริ่มรอบ',400);
+    if(r.mode==='dm'){
+      requireThat(phase==='waiting','กลับห้องรอก่อนเปลี่ยนการตั้งค่า');
+      requireThat(version===r.engine.state(-1).version && request.settingsRevision===r.settingsRevision,'ข้อมูลห้องเปลี่ยนแล้ว กรุณาตรวจอีกครั้ง',409);
+      r.settings=dmSettings(r.members.length,request.settings);
+      r.settingsRevision++;
+      return play({action:'state',code,token},origin);
+    }
+    requireThat(request.mode!=='dm','เปลี่ยนเกมแล้ว',409);
     r.settings=sanitizeSettings(r.mode,r.settings,request.settings);
     r.settingsRevision=(r.settingsRevision??0)+1;
     return {settings:{...r.settings},settingsRevision:r.settingsRevision};
@@ -377,11 +407,21 @@ function play(request,origin){
       r.engine.command(-1,{...request,action:r.mode==='spy'?'spyCancel':'reset'});
     }else if(!['create','join','state'].includes(action)){
       const commandActor=canControl && controllerEngineActions.has(action) ? -1 : actor;
-      const commandReq=action==='start' && canControl ? mergeStartRequest(r,request) : request;
-      r.engine.command(commandActor,commandReq);
+      if(r.mode==='dm' && action==='start'){
+        requireThat(canControl,'เฉพาะจอกลางหรือผู้คุมจอกลาง',403);
+        requireThat(request.settingsRevision===r.settingsRevision,'การตั้งค่าเปลี่ยนแล้ว กรุณาตรวจอีกครั้ง',409);
+        const leader=r.members.find(m=>m.token===r.controllerToken)?.id;
+        r.engine.command(commandActor,request,r.settings,leader);
+      }else{
+        const commandReq=action==='start' && canControl ? mergeStartRequest(r,request) : request;
+        r.engine.command(commandActor,commandReq);
+      }
     }
     const snapshot=r.engine.state(actor,since);
     if(snapshot.unchanged)return {...snapshot,isController};
+    if(r.mode==='dm'&&canControl&&snapshot.leaderId){
+      snapshot.guideSeats=r.engine.guideSeats();
+    }
     return {...snapshot,...controlMeta,token:issued};
   }
   if(action==='invite'){

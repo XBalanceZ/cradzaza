@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="th">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>แฟ้มหลักฐาน</title>
+<style>
+body{margin:0;background:#080f1c;color:#ffebc6;font:16px system-ui;text-align:center}
+main{width:min(96vw,68vh,780px);margin:auto}
+header{display:flex;align-items:center;justify-content:space-between}
+h1{font-size:clamp(19px,3vw,28px)}
+button{font:inherit;background:#ffcf83;color:#121a2c;border:0;border-radius:24px;padding:10px 18px;min-height:44px;cursor:pointer}
+section{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+figure{margin:0;background:#020923;border:1px solid #746040;border-radius:10px;overflow:hidden}
+img{width:100%;aspect-ratio:1;display:block}
+figcaption{font-size:clamp(12px,3.6vw,18px);padding:4px;overflow-wrap:anywhere}
+</style>
+<main><header><h1>แฟ้มหลักฐาน</h1><button disabled>สุ่ม 9 ใบ</button></header>
+<section aria-live="polite"></section><p role="status"></p></main>
+<script type="module">
+const grid=document.querySelector('section'),button=document.querySelector('button')
+try{
+  const response=await fetch('/output/imagegen/dm/evidence/index.json')
+  const cards=await response.json()
+  function draw(){
+    const deck=cards.slice()
+    grid.replaceChildren()
+    for(let i=0;i<9;i++){
+      const [card]=deck.splice(Math.floor(Math.random()*deck.length),1)
+      const figure=document.createElement('figure'),img=new Image(),label=document.createElement('figcaption')
+      img.alt=card.id
+      img.src='/'+card.src
+      label.textContent=card.name
+      figure.append(img,label)
+      grid.append(figure)
+    }
+  }
+  button.onclick=draw
+  draw()
+  button.disabled=false
+}catch{
+  document.querySelector('p').textContent='เปิดหน้านี้ผ่านเซิร์ฟเวอร์เกมเพื่อตรวจรายการภาพ'
+}
+</script>
+</html>
