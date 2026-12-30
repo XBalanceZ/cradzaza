@@ -161,7 +161,7 @@ body:has(#game:not([hidden]),#end:not([hidden]),#online:not([hidden]) #table:not
 #playerRows button{flex:none;color:#ffbaba;border-color:#ff888880}
 #playerCount{position:fixed;bottom:calc(8px + env(safe-area-inset-bottom,0px));left:calc(8px + env(safe-area-inset-left,0px));z-index:3;padding:7px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:#ffe39d;font-weight:700;font-size:clamp(.8rem,2.5vw,1.1rem)}
 #online #table.bigScreen.started{width:min(100%,860px);grid-template-columns:minmax(0,1fr);justify-items:center}
-#online #table:is(.bigScreen.started,.spyTable.inRound) > #invite{
+#online #table:is(.bigScreen.started,.spyTable.inRound,.brewInvite) > #invite{
   position:fixed;
   bottom:calc(8px + env(safe-area-inset-bottom,0px));
   right:calc(8px + env(safe-area-inset-right,0px));
@@ -171,10 +171,10 @@ body:has(#game:not([hidden]),#end:not([hidden]),#online:not([hidden]) #table:not
   background:transparent;
   border:0;
 }
-#online #table:is(.bigScreen.started,.spyTable.inRound) > #invite #qr{width:100%}
-#table:is(.bigScreen.started,.spyTable.inRound) > #invite > :not(#qr,#qrCodeLabel){display:none}
+#online #table:is(.bigScreen.started,.spyTable.inRound,.brewInvite) > #invite #qr{width:100%}
+#table:is(.bigScreen.started,.spyTable.inRound,.brewInvite) > #invite > :not(#qr,#qrCodeLabel){display:none}
 #qrCodeLabel{display:none;font:bold clamp(15px,2.8vmin,26px) monospace;letter-spacing:.09em;white-space:nowrap;user-select:all}
-#table:is(.bigScreen.started,.spyTable.inRound) > #invite #qrCodeLabel,#spyInviteSlot #qrCodeLabel{display:block;color:#ffe39d}
+#table:is(.bigScreen.started,.spyTable.inRound,.brewInvite) > #invite #qrCodeLabel,#spyInviteSlot #qrCodeLabel{display:block;color:#ffe39d}
 #online:has(.bigScreen.started){padding-bottom:160px}
 @media(max-width:480px){
   #online:has(.bigScreen.started){padding-bottom:145px}

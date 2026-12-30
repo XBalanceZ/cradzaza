@@ -1,7 +1,38 @@
 (() => {
   const game=window.games.potion, el=id=>document.getElementById(id);
   const board=el('potionBoard'), options=el('potionOptions'), confirm=el('brewConfirm');
+  // Rows in the 3 × 3 inventory texture, in reading order.
+  const artKeys=[1,2,3,4,5,7,'heal','clear','wild'];
+  function cardArt(card){
+    const tile=artKeys.indexOf(card.spell??card.value);
+    const art=node('i');
+    art.className='brewArt';
+    art.setAttribute('aria-hidden','true');
+    art.style.backgroundPosition=(tile%3)*50+'% '+Math.floor(tile/3)*50+'%';
+    return art;
+  }
   const splash=board.querySelector('.brewSplash');
+  const smoke=board.querySelector('.blastSmoke'),sparks=board.querySelector('.blastSparks');
+  // Build the particles once. The exploded state triggers a single CSS animation.
+  for(let i=0;i<24;i++){
+    const angle=i*2*Math.PI/24;
+    const ray=document.createElementNS('http://www.w3.org/2000/svg','path');
+    const length=270+(i*41)%116;
+    ray.setAttribute('d','M'+(250+Math.cos(angle)*155)+' '+(146+Math.sin(angle)*76)+
+      ' L'+(250+Math.cos(angle)*length)+' '+(146+Math.sin(angle)*length*.52));
+    ray.setAttribute('stroke',i%2?'#ff9469':'#ffe89a');
+    ray.style.setProperty('--lag',i%4*24+'ms');
+    sparks.append(ray);
+    if(i%2)continue;
+    const puff=document.createElementNS(ray.namespaceURI,'circle');
+    puff.setAttribute('cx',250+Math.cos(angle)*130);
+    puff.setAttribute('cy',155+Math.sin(angle)*64);
+    puff.setAttribute('r',54+i%5*8);
+    puff.style.setProperty('--x',Math.cos(angle)*140+'px');
+    puff.style.setProperty('--y',(Math.sin(angle)*88-50)+'px');
+    puff.style.setProperty('--lag',i%5*24+'ms');
+    smoke.append(puff);
+  }
   for(let i=0;i<16;i++){
     const drop=document.createElementNS('http://www.w3.org/2000/svg','use');
     drop.setAttribute('href',i%3?'#potBubble':'#potStar');
@@ -107,9 +138,14 @@
       hand.dataset.key=key;
       hand.replaceChildren(...cards.map((c,i)=>{
         const b=node('button'),label=c.spell?game.spells[c.spell]:game.ingredients[c.value];
+        const drawSlot=s.private.drawSlot;
+        if(drawSlot==null||drawSlot===i){
+          b.className='brewDraw';
+          b.style.setProperty('--deal-delay',(drawSlot==null?i*55:0)+'ms');
+        }
         b.style.setProperty('--ink',c.spell?'#ffe1a0':c.value>=5?'#ff8696':'#92ebdf');
-        const [icon,name]=label.split(' ');
-        b.append(node('span',icon),node('strong',c.spell?({heal:'−4',clear:'→ 0',wild:'+1–8'})[c.spell]:'+'+c.value),
+        const name=label.split(' ')[1];
+        b.append(cardArt(c),node('strong',c.spell?({heal:'−4',clear:'→ 0',wild:'+1–8'})[c.spell]:'+'+c.value),
           node('small',name));
         b.onclick=()=>{slot=i;select()};
         return b;
@@ -119,6 +155,7 @@
     confirm.onclick=()=>send('brew',false,{slot,turn:s.turn,roundId:s.roundId});
     message.textContent=done?'':choosing?(me?.shots===null?'รอเกมหน้า':''):
       last.name+' · '+(last.spell?game.spells[last.spell]:'+'+last.value);
+    message.classList.toggle('brewRefill',!done&&s.stage==='reveal'&&s.actor===s.you);
     message.hidden=display;
     select();
   }

@@ -1841,14 +1841,17 @@
     $('begin').textContent = arenaStartLabel(s);
     $('members').textContent = s.players.map(p => p.name).join(' · ');
     $('roomStatus').textContent = s.players.length + ' / ' + games[s.mode].maxPlayers + ' คน · ' + (s.players.length < 2 ? 'ต้องมีอย่างน้อย 2 คน' : s.mode==='rush'?'วิ่งไปยืนบนสีที่ประกาศ':'ชนคู่แข่งให้ตกเวที');
-    if (waiting && host && $('invite').hidden) {
+    const brewInvite = host && s.mode === 'potion' && playing;
+    $('table').classList.toggle('brewInvite', brewInvite);
+    const showInvitePanel = (host && waiting) || brewInvite;
+    if (showInvitePanel && $('invite').hidden) {
       $('invite').hidden = false;
       showInvite(s.code);
     }
-    $('invite').hidden = !host || !waiting;
+    $('invite').hidden = !showInvitePanel;
     if (s.mode === 'potion') {
       if (s.phase === 'finished' && s.isController) $('begin').hidden = false;
-      $('roomStatus').textContent = s.players.length + ' / 20 คน · ' + (s.players.length < 2 ? 'ต้องมีอย่างน้อย 2 คน' : 'เพดานสุ่ม 10–20 · เกินเพดานรับ 1 ช็อต');
+      $('roomStatus').textContent = s.players.length + ' / 20 คน · ' + (s.players.length < 2 ? 'ต้องมีอย่างน้อย 2 คน' : 'เพดานสุ่ม 25–40 · เกินเพดานรับ 1 ช็อต');
       PotionUI.update(s, send, pushSettings);
     } else SumoUI.update(s);
     renderRemote(s);

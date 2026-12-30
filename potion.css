@@ -161,3 +161,103 @@ body:has(#potionBoard.brewDisplay:not([hidden],.showTools) #brewToolsToggle:not(
   @keyframes brewShake{20%{transform:rotate(-6deg)}40%{transform:rotate(5deg)}60%{transform:rotate(-3deg)}80%{transform:rotate(2deg)}}
   @keyframes brewBurst{25%{opacity:1;transform:scale(1.35);transform-origin:center}100%{opacity:.55}}
 }
+
+.brewArt{
+  display:block;width:clamp(46px,7vw,72px);max-width:90%;aspect-ratio:1;
+  background:url("output/imagegen/potion/ingredients.webp") no-repeat;
+  background-size:300% 300%;margin:2px auto 5px;
+  filter:drop-shadow(0 3px 3px #13072c99)
+}
+#brewHand button{grid-template-columns:minmax(0,1fr)}
+@media(orientation:landscape) and (max-height:540px){
+  .brewArt{width:clamp(30px,12dvh,50px);margin:0 auto 2px}
+}
+.brewBlast{display:none;pointer-events:none}
+#potionBoard.exploded header{position:relative;z-index:1}
+@media(prefers-reduced-motion:no-preference){
+  .exploded .brewBlast{display:inline}
+  .brewBlast>*{transform-origin:250px 120px}
+  .exploded .blastCore{animation:potFlare .46s .16s ease-out both}
+  .exploded .blastFlare{animation:potFlare .7s .17s ease-out both}
+  .exploded .blastJet{animation:potJet .73s .14s ease-out both}
+  .exploded .blastRing{animation:potRing .85s .19s ease-out both}
+  .exploded .blastSmoke circle{
+    transform-box:fill-box;transform-origin:center;
+    animation:potCloud 1.25s calc(.2s + var(--lag)) ease-out both
+  }
+  .exploded .blastSparks path{
+    stroke-width:6;stroke-linecap:round;stroke-dasharray:250;
+    animation:potRay .66s calc(.18s + var(--lag)) ease-out both
+  }
+  .exploded .brewSplash use{animation-delay:calc(.18s + var(--lag))}
+  @keyframes potFlare{
+    from{opacity:0;transform:scale(.12)}
+    22%{opacity:1;transform:scale(.85)}
+    to{opacity:0;transform:scale(1.24)}
+  }
+  @keyframes potJet{
+    from{opacity:0;transform:scale(.4,.05)}
+    33%{opacity:1;transform:scale(1.1,1.15)}
+    to{opacity:0;transform:scale(1.4,.12)}
+  }
+  @keyframes potCloud{
+    from{opacity:0;transform:scale(.15)}
+    24%{opacity:.94}
+    to{opacity:0;transform:translate(var(--x),var(--y)) scale(1.32)}
+  }
+  @keyframes potRing{
+    from{opacity:1;transform:scale(.35)}
+    to{opacity:0;transform:scale(1.7);stroke-width:1}
+  }
+  @keyframes potRay{
+    from{stroke-dashoffset:250;opacity:1}
+    to{stroke-dashoffset:-250;opacity:0}
+  }
+}
+
+@media (prefers-reduced-motion:no-preference){
+  #brewHand .brewDraw{
+    position:relative;
+    animation:brewDeal .54s ease-out var(--deal-delay) backwards;
+  }
+  #brewHand .brewDraw::after,#brewMessage.brewRefill::after{
+    content:"✦";display:grid;place-items:center;pointer-events:none;
+    color:#ffe8a6;font-size:28px;text-shadow:0 0 10px #ffbd54;
+    background:radial-gradient(ellipse,#9055cb,#412477 55%,#201339);
+    box-shadow:inset 0 0 0 2px #f3cf86,inset 0 0 0 5px #392058,inset 0 0 0 6px #d49e64;
+  }
+  #brewHand .brewDraw::after{
+    position:absolute;inset:-2px;border-radius:14px;
+    animation:brewTurn .54s linear var(--deal-delay) both;
+  }
+  #brewMessage.brewRefill::after{
+    width:44px;height:58px;margin:6px auto;border-radius:8px;
+    animation:brewRefill 1.15s ease-in-out both;
+  }
+  @keyframes brewRefill{
+    0%{opacity:0;transform:translate(60px,-16px) rotate(25deg) scale(.6)}
+    35%,62%{opacity:1;transform:rotate(-6deg);box-shadow:0 0 17px #cc89ff,inset 0 0 0 2px #ffe8a6}
+    100%{opacity:0;transform:translateY(24px) scale(.55)}
+  }
+  @keyframes brewDeal{
+    0%{opacity:0;transform:perspective(500px) translateY(22px) rotate(9deg) rotateY(-180deg) scale(.75)}
+    50%{opacity:1;transform:perspective(500px) translateY(-5px) rotateY(-90deg)}
+    82%{transform:perspective(500px) rotateY(6deg) scale(1.04)}
+    100%{transform:perspective(500px) rotateY(0)}
+  }
+  @keyframes brewTurn{0%,49.9%{opacity:1}50%,100%{opacity:0}}
+}
+
+#potionBoard.exploded:not(.brewDisplay) header{
+  position:fixed;top:calc(env(safe-area-inset-top,0px) + 64px);
+  left:50%;transform:translateX(-50%);width:min(94vw,620px);
+  text-align:center;overflow-wrap:anywhere;z-index:2;
+  pointer-events:none;text-shadow:0 2px 8px #170d31;
+}
+#potionBoard.exploded:not(.brewDisplay) #brewTitle{font-size:clamp(22px,6vw,34px)}
+@media(orientation:landscape) and (max-height:540px){
+  #potionBoard.exploded:not(.brewDisplay) header{
+    top:calc(env(safe-area-inset-top,0px) + 8px);width:calc(100vw - 240px)
+  }
+  #potionBoard.exploded:not(.brewDisplay) #brewTitle{font-size:20px}
+}

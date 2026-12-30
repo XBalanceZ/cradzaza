@@ -18,7 +18,7 @@ export function createPotionEngine({code,initialVersion=1,now=Date.now,random=Ma
   const active=()=>players.filter(p=>p.shots!==null);
   const index=n=>Math.floor(random()*n);
   function resetPot(){
-    limit=10+index(11);
+    limit=25+index(16);
     level=0;
   }
   function draw(){
@@ -31,6 +31,7 @@ export function createPotionEngine({code,initialVersion=1,now=Date.now,random=Ma
   function dealGame(t){
     for(const p of players){
       p.shots??=0;
+      p.drawSlot=null;
       p.hand=Array.from({length:config.size},draw);
     }
     resetPot();
@@ -82,7 +83,10 @@ export function createPotionEngine({code,initialVersion=1,now=Date.now,random=Ma
         current.shots++;
       }
     }
-    if(!exploded)current.hand[slot]=draw();
+    if(!exploded){
+      current.hand[slot]=draw();
+      current.drawSlot=slot;
+    }
     reveal(t,{auto,spell:card.spell,before,value,after:level,limit,exploded});
   }
   function tick(){
@@ -135,7 +139,7 @@ export function createPotionEngine({code,initialVersion=1,now=Date.now,random=Ma
       return {mode:'potion',code,display:true,you,serverNow,version,roundId,phase,stage,turn,deadline,config,
         level,gameNumber,limit,log:[...log],actor:current?.id,
         players:players.map(({id,name,shots})=>({id,name,shots})),
-        ...(stage==='choose'&&current.id===you?{private:{cards:current.hand.map(c=>({...c}))}}:{})};
+        ...(stage==='choose'&&current.id===you?{private:{drawSlot:current.drawSlot,cards:current.hand.map(c=>({...c}))}}:{})};
     }
   };
 }

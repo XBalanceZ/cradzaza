@@ -589,6 +589,7 @@ test('landing page loads the game scripts and assets', async () => {
     return data.toString();
   }
   const html = await get('/');
+  assert.equal((await get('/output/imagegen/potion/ingredients.webp')).slice(8,12),'WEBP');
   assert.doesNotMatch(html, /id="videoSlot"|<iframe/);
   assert.doesNotMatch(await get('/music.js'), /window.open/);
   assert.match(await get('/ambience.js'), /createOscillator/);
@@ -3923,7 +3924,7 @@ test('potion QR rooms only let the current phone see and play its cards',async()
   const [actor,other]=s.actor===a.you?[a,b]:[b,a];
   const hand=await api('state',phone(actor));
   assert.equal(hand.private.cards.length,7);
-  assert.ok(s.limit>=10&&s.limit<=20);
+  assert.ok(s.limit>=25&&s.limit<=40);
   assert.equal(s.level,0);
   assert.equal(hand.limit,s.limit);
   assert.equal((await api('state',phone(other))).limit,s.limit);
@@ -3980,15 +3981,15 @@ test('potion explosion waits for manual restart, redeals every hand, includes sp
   const ids=[g.join('A'),g.join('B')];
   g.command(-1,{action:'start',version:g.state(-1).version,magic:'ปิด'});
   ids.push(g.join('C'));
-  for(const expected of [0,7]){
+  for(const expected of [0,7,14,21,28]){
     const {actor,turn,version,roundId,level}=g.state(-1);
     assert.equal(level,expected);
     g.command(actor,{action:'brew',turn,version,roundId,slot:0});
     t=g.state(-1).deadline;
   }
   const s=g.state(-1);
-  assert.equal(s.level,14);
-  assert.equal(s.limit,20);
+  assert.equal(s.level,35);
+  assert.equal(s.limit,40);
   assert.ok(g.state(s.actor).private.cards.every(c=>c.value===7));
   const move={action:'brew',turn:s.turn,version:s.version,roundId:s.roundId,slot:0};
   g.command(s.actor,move);
@@ -4009,9 +4010,9 @@ test('potion explosion waits for manual restart, redeals every hand, includes sp
   assert.equal(next.gameNumber,2);
   assert.notEqual(next.roundId,s.roundId);
   assert.equal(next.turn,1);
-  assert.equal(next.limit,10);
+  assert.equal(next.limit,25);
   assert.equal(next.level,0);
-  assert.deepEqual(next.players.map(p=>p.shots),[1,0,0]);
+  assert.deepEqual(next.players.map(p=>p.shots),[0,1,0]);
   const seen=new Set();
   for(let i=0;i<3;i++){
     const {actor,version,roundId,turn}=g.state(-1);
@@ -4031,20 +4032,20 @@ test('potion exact limit is safe, shared pot carries over, timeout brews and dep
   const g=createPotionEngine({now:()=>t,random:()=>roll});
   for(let i=0;i<3;i++)g.join('p'+i);
   g.command(-1,{action:'start',version:g.state(-1).version,magic:'ปิด'});
-  for(let i=1;i<=11;i++){
+  for(let i=1;i<=26;i++){
     const {actor,version,roundId,turn}=g.state(-1);
-    if(i===11)roll=.99;
+    if(i===26)roll=.99;
     g.command(actor,{action:'brew',version,roundId,turn,slot:0});
     const s=g.state(-1);
-    assert.equal(s.log[0].exploded,i===11);
-    assert.equal(s.log[0].limit,10);
-    assert.equal(s.limit,10);
+    assert.equal(s.log[0].exploded,i===26);
+    assert.equal(s.log[0].limit,25);
+    assert.equal(s.limit,25);
     assert.equal(s.level,i);
     if(s.phase==='finished')g.command(-1,{action:'start',version:s.version});
     else t=s.deadline;
   }
   const s=g.state(-1);
-  assert.equal(s.limit,20);
+  assert.equal(s.limit,40);
   assert.equal(s.level,0);
   t=s.deadline;
   const auto=g.state(-1);
@@ -4100,6 +4101,7 @@ test('potion timeout selects a special card from hand and replaces only its slot
   const a=g.join('A'),b=g.join('B');
   g.command(-1,{action:'start',version:g.state(-1).version,size:3});
   const s=g.state(a);
+  assert.equal(s.private.drawSlot,null);
   assert.deepEqual(s.private.cards,[{value:7},{spell:'clear'},{value:2}]);
   t=s.deadline;
   const result=g.state(-1);
@@ -4110,6 +4112,9 @@ test('potion timeout selects a special card from hand and replaces only its slot
   const next=g.state(b);
   g.command(b,{action:'brew',version:next.version,roundId:next.roundId,turn:next.turn,slot:0});
   t=g.state(-1).deadline;
+  assert.equal(g.state(a).private.drawSlot,1);
+  assert.equal(g.state(b).private,undefined);
+  assert.equal(g.state(-1).private,undefined);
   assert.deepEqual(g.state(a).private.cards,[{value:7},{value:4},{value:2}]);
 });
 
@@ -4118,7 +4123,7 @@ test('potion timeout explosion counts once even when confirmation arrives at dea
   const g=createPotionEngine({now:()=>t,random:()=>.99});
   g.join('A');g.join('B');
   g.command(-1,{action:'start',version:g.state(-1).version,magic:'ปิด'});
-  for(let i=0;i<2;i++){
+  for(let i=0;i<5;i++){
     t=g.state(-1).deadline;
     t=g.state(-1).deadline;
   }
@@ -4129,6 +4134,6 @@ test('potion timeout explosion counts once even when confirmation arrives at dea
   assert.equal(end.phase,'finished');
   assert.ok(end.log[0].auto&&end.log[0].exploded);
   assert.equal(end.players.find(p=>p.id===s.actor).shots,1);
-  assert.equal(end.log.length,3);
+  assert.equal(end.log.length,6);
   assert.deepEqual(g.state(-1),end);
 });

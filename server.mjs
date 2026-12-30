@@ -157,6 +157,8 @@ function mergeStartRequest(r,request){
 }
 const assets=new Map();
 const spyImages=spy.locations.flatMap(location=>location.jobs.map(job=>job.id));
+const potionArt='output/imagegen/potion/ingredients.webp';
+assets.set('/'+potionArt,{type:'image/webp',source:new URL(potionArt,import.meta.url)});
 const images=[
   'card-back.jpg',
   ...['cover','card-back','cheese','cheese-gone','thief','letter','villager','accomplice','sleepy','guard'].map(id=>'output/imagegen/mouse/'+id+'.png'),
