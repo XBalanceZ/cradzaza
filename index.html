@@ -10,6 +10,7 @@
     <link
         href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;700&family=Plus+Jakarta+Sans:wght@600;800&display=swap"
         rel="stylesheet">
+    <link rel="stylesheet" href="theme.css">
     <link rel="stylesheet" href="styles.css">
     <style>
         #controllerStatus {
@@ -275,7 +276,7 @@
         #remoteSettingsSlot :is(#mouseSettings select, #golfSettings select, #roomPacks, #ucDuration input, #spyMinutes, #spyVoteMinutes) {
             font: inherit;
             color: #ffe39d;
-            background: #211e2b;
+            background: var(--panel);
             padding: 9px 12px;
             border: 1px solid #88764f;
             border-radius: 12px;
@@ -1232,39 +1233,38 @@
             color: #e2eef2
         }
 
-        /* Clubhouse Field Manual Rules Modal — Warm Ivory Paper & Deep Pine (ZERO purple!) */
         #dlg:has(.golfGuide) {
             width: min(92vw, 620px);
-            background: #f6f2e8;
-            color: #193028;
-            border: 1px solid #d8cfbc;
+            background: var(--panel);
+            color: var(--text);
+            border: 1px solid var(--line);
             border-radius: 24px;
             box-shadow: 0 24px 64px rgba(8, 22, 18, 0.42)
         }
 
         #dlg:has(.golfGuide) .gameGuide {
             padding: clamp(20px, 3.6vw, 32px);
-            color: #213830
+            color: var(--text)
         }
 
         #dlg:has(.golfGuide) .gameGuide > h2 {
-            color: #142c24;
+            color: var(--text);
             font-size: clamp(1.3rem, 3.2vw, 1.65rem);
             letter-spacing: -0.015em;
             padding-bottom: 12px;
-            border-bottom: 1px solid #ded5c3;
+            border-bottom: 1px solid var(--line);
             margin-bottom: 14px
         }
 
         #dlg:has(.golfGuide) > form {
-            background: #efe9dc;
-            border-top: 1px solid #ded5c3;
+            background: var(--panel);
+            border-top: 1px solid var(--line);
             padding: 12px 20px
         }
 
         #dlg:has(.golfGuide) > form button {
-            background: #18362b;
-            color: #f6f2e8;
+            background: #483450;
+            color: var(--text);
             border: 0;
             border-radius: 999px;
             padding: 8px 26px;
@@ -1280,7 +1280,7 @@
 
         .ggLead {
             margin: 0 !important;
-            color: #3f584f;
+            color: var(--muted);
             font-size: 0.96rem;
             line-height: 1.65
         }
@@ -1295,7 +1295,7 @@
             font-weight: 700;
             letter-spacing: 0.08em;
             text-transform: uppercase;
-            color: #5b746a
+            color: var(--muted)
         }
 
         .ggSteps {
@@ -1307,8 +1307,8 @@
         .ggStep {
             padding: 14px 12px;
             border-radius: 16px;
-            background: #ffffff;
-            border: 1px solid #e4dccb;
+            background: var(--surface);
+            border: 1px solid var(--line);
             display: grid;
             gap: 5px;
             align-content: start
@@ -1318,8 +1318,8 @@
             width: 30px;
             height: 30px;
             border-radius: 10px;
-            background: #ebf3ee;
-            color: #1f5c43;
+            background: #483450;
+            color: var(--gold);
             display: grid;
             place-items: center;
             margin-bottom: 2px
@@ -1332,21 +1332,21 @@
 
         .ggStep strong {
             font-size: 0.92rem;
-            color: #162e25
+            color: var(--text)
         }
 
         .ggStep p {
             margin: 0;
             font-size: 0.8rem;
             line-height: 1.5;
-            color: #4f675e
+            color: var(--muted)
         }
 
         .ggSurfaces {
             display: grid;
             border-radius: 16px;
-            background: #ffffff;
-            border: 1px solid #e4dccb;
+            background: var(--surface);
+            border: 1px solid var(--line);
             overflow: hidden
         }
 
@@ -1356,7 +1356,7 @@
             align-items: center;
             gap: 10px;
             padding: 10px 14px;
-            border-bottom: 1px solid #efe9dc
+            border-bottom: 1px solid var(--line)
         }
 
         .ggSurf:last-child {
@@ -1373,12 +1373,12 @@
         .ggSurf span {
             font-size: 0.88rem;
             font-weight: 700;
-            color: #183028
+            color: var(--text)
         }
 
         .ggSurf small {
             font-size: 0.82rem;
-            color: #516960;
+            color: var(--muted);
             text-align: right
         }
 
@@ -1394,35 +1394,35 @@
             gap: 2px;
             padding: 10px 4px;
             border-radius: 12px;
-            background: #ffffff;
-            border: 1px solid #e4dccb
+            background: var(--surface);
+            border: 1px solid var(--line)
         }
 
         .ggScores span.isPar {
-            background: #18362b;
-            border-color: #18362b
+            background: #483450;
+            border-color: var(--gold)
         }
 
         .ggScores b {
             font-size: 0.84rem;
-            color: #183028 !important
+            color: var(--text) !important
         }
 
         .ggScores span.isPar b,
         .ggScores span.isPar small {
-            color: #f6f2e8 !important
+            color: var(--text) !important
         }
 
         .ggScores small {
             font-size: 0.74rem;
-            color: #5a7268
+            color: var(--muted)
         }
 
         .ggFoot {
             margin: 2px 0 0 !important;
             font-size: 0.83rem;
             line-height: 1.6;
-            color: #516960
+            color: var(--muted)
         }
 
         @media(max-width: 600px) {
@@ -1513,7 +1513,7 @@
             margin: 4px auto;
             padding: 10px 14px;
             min-height: 44px;
-            background: #211e2b;
+            background: var(--panel);
             border: 1px solid #88764f;
             border-radius: 12px;
             color: #ffe39d

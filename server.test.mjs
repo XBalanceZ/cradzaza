@@ -611,7 +611,7 @@ test('landing page loads the game scripts and assets', async () => {
     assert.ok(game.rules && game.summary(game.cards).includes(String(count)));
     for (const c of game.cards) assert.ok(c.n && c.t && game.kind(c) && game.hint(c));
   }
-  for (const file of ['/styles.css', '/card-back.jpg']) assert.ok(await get(file));
+  for (const file of ['/styles.css', '/theme.css', '/card-back.jpg']) assert.ok(await get(file));
 });
 
 test('only waiting host can generate a public room link', async () => {

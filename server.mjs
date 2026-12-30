@@ -187,7 +187,7 @@ for(const {id,src} of JSON.parse(catalog)){
 }
 for(const file of ['audio/sumo/sunset.m4a','games/dm-guide.js','dm-guide-ui.js',
   ...Object.keys(dmGuide).map(id=>'audio/dm/'+id+'.wav'),
-  'docs/dm-04.html','index.html','styles.css','app.js','ambience.js','music.js','online.js','golf-3d.js','golf-ui.js','sumo-ui.js',
+  'docs/dm-04.html','index.html','styles.css','theme.css','app.js','ambience.js','music.js','online.js','golf-3d.js','golf-ui.js','sumo-ui.js',
   ...['sleep','hour-1','hour-2','hour-3','hour-4','hour-5','hour-6','morning'].map(cue=>'audio/mouse/'+cue+'.m4a'),
   ...Object.keys(games).map(id=>'games/'+id+'.js')]){
   const type={js:'text/javascript',css:'text/css',html:'text/html',m4a:'audio/mp4',wav:'audio/wav'}[file.split('.').pop()];

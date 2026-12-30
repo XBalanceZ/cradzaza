@@ -1,0 +1,65 @@
+/* New Year · shared by the app and standalone pages */
+:root {
+  color-scheme: dark;
+  --night: #090d25;
+  --panel: #151731;
+  --surface: #1c1d3c;
+  --text: #fff8e6;
+  --muted: #d1d2ee;
+  --gold: #ffda80;
+  --line: #ffffff30;
+  --stars:
+  radial-gradient(circle at 18% 22%,#ffe1a999 1px,transparent 1.6px) 0 0/131px 113px,
+  radial-gradient(circle at 75% 68%,#fff8 1px,transparent 1.5px) 0 0/83px 97px;
+  --sky: var(--stars),
+  radial-gradient(ellipse at 90% 0,#872954,transparent 47%),
+  radial-gradient(ellipse at 12% 0,#373478,transparent 55%),
+  linear-gradient(165deg,#171838,var(--night));
+}
+body { background: var(--sky); color: var(--text); }
+
+/* Keep decorations below the UI, including standalone pages. */
+:is(.screen, body:not(:has(.screen))) {
+  isolation: isolate;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.screen, body:not(:has(.screen)))::before,
+  :is(.screen, body:not(:has(.screen)))::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+  }
+  :is(.screen, body:not(:has(.screen)))::before {
+    background:
+      radial-gradient(ellipse at 12% 35%, #8568ff66, transparent 42%),
+      radial-gradient(ellipse at 78% 15%, #ff739548, transparent 38%);
+    animation: partyGlow 8s ease-in-out infinite alternate;
+  }
+  :is(.screen, body:not(:has(.screen)))::after {
+    top: -280px;
+    background:
+      radial-gradient(circle at 24% 32%, #fff8dc 1px, #ffd77c66 2px, transparent 5px) 0 0/189px 140px,
+      radial-gradient(circle at 76% 68%, #ffd783 1.5px, #ffbf6366 3px, transparent 7px) 0 0/253px 280px,
+      radial-gradient(circle at 55% 84%, #ffecfa 1px, transparent 2px) 0 0/121px 140px;
+    animation: partyDrift 12s linear infinite;
+  }
+  #home h1::after {
+    animation: partyBurst 3.6s ease-out infinite;
+  }
+}
+@keyframes partyGlow {
+  from { opacity: .25; }
+  to { opacity: .95; }
+}
+@keyframes partyDrift {
+  0% { transform: translateY(0); opacity: .7; }
+  50% { transform: translateY(140px); opacity: 1; }
+  100% { transform: translateY(280px); opacity: .7; }
+}
+@keyframes partyBurst {
+  0% { transform: translateY(-50%) scale(.12); opacity: 0; }
+  18% { opacity: 1; }
+  65%,100% { transform: translateY(-50%) scale(1.18); opacity: 0; }
+}

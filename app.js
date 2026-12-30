@@ -4,7 +4,6 @@ const $=id=>document.getElementById(id);
 let deck=[],drawn=[],isFlipping=false,timers=[];
 const later=(f,ms)=>timers.push(setTimeout(f,ms));
 document.querySelectorAll('.back').forEach(b=>{const i=new Image();i.alt='';i.onerror=()=>i.remove();i.src=CARD_BACK_IMAGE;b.append(i)});
-for(let i=0;i<24;i++){const s=document.createElement('span');s.className='snow';s.textContent=i%4?'•':'❄';s.style.cssText=`left:${Math.random()*97}%;animation-duration:${8+Math.random()*9}s;animation-delay:-${Math.random()*15}s`;document.body.append(s)}
 for(const select of [$('localPacks'),$('roomPacks')]){
   for(const count of games.ranks.deckCounts){
     select.add(new Option(count+' สำรับ · '+count*games.ranks.cards.length+' ใบ',count));
