@@ -1822,6 +1822,8 @@
     if ($('dmPreferences').parentNode !== parent) parent.append($('dmPreferences'));
   }
   const arenaMode = mode => mode === 'sumo' || mode === 'rush';
+  const liveArena = () => arenaMode(state?.mode) && state.phase === 'playing';
+  let pollTimer;
   function renderSumo(s) {
     const host = s.you === -1, waiting = s.phase === 'waiting', playing = s.phase === 'playing';
     $('table').className = 'sumoTable ' + (host ? 'bigScreen ' : '') + (waiting ? 'lobbyWaiting' : 'sumoActive inRound');
@@ -2095,7 +2097,7 @@
   async function send(action, display = false, fields = {}) {
     if ((action === 'create' && display && mode === 'dm') || (state?.mode === 'dm' && state.you === -1 && ['start', 'startNight'].includes(action))) dmGuideUI.unlock();
     if (action === 'start' || (action === 'create' && display && mode === 'sumo')) ambience.unlock();
-    if (action !== 'state') $('ucRetry').textContent = $('spyRetry').textContent = '';
+    if (action !== 'state' && action !== 'sumoMove') $('ucRetry').textContent = $('spyRetry').textContent = '';
     if (busy) {
       const mouseReset = action === 'reset' && state?.mode === 'mouse';
       if ((busy === 'state' || busy === 'sumoMove' || mouseReset) && action !== 'state' && (!queued || mouseReset)) {
@@ -2113,6 +2115,8 @@
       return;
     }
     busy = action;
+    const started = performance.now();
+    let succeeded = false;
     try {
       const payload = session ? { ...session, musicRevision: roomMusicUI.revision, settingsRevision, version: state?.version } : { mode, display, name: $('nickname').value, code: $('joinCode').value.trim().toUpperCase() };
       if (action === 'start' && state?.mode === 'ranks') payload.deckCount = Number($('roomPacks').value);
@@ -2181,6 +2185,7 @@
         message.textContent = result.error;
         return;
       }
+      succeeded = true;
       if (result.unchanged) {
         if (result.serverNow && state.deadline) clockEnd = performance.now() + state.deadline - result.serverNow;
         if (result.presence && result.presence.some((v, i) => v !== presence[i])) {
@@ -2203,6 +2208,8 @@
       message.textContent = session ? 'เชื่อมต่อไม่ได้ กำลังลองใหม่…' : 'เชื่อมต่อไม่ได้ ตรวจสอบว่าเว็บเปิดผ่าน server.mjs';
     } finally {
       busy = false;
+      // Count network time toward the frame interval. Never overlap room requests.
+      if (liveArena()) schedulePoll(succeeded ? Math.max(0, 40 - (performance.now() - started)) : 250);
       const pending = queued;
       queued = null;
       const sameGameVote = pending?.ballot && pending.code === state?.code && pending.mode === state?.mode;
@@ -2339,14 +2346,22 @@
     send('state');
   }
   $('forget').onclick = () => { if (!busy) exit() };
+  function schedulePoll(delay) {
+    if (pollTimer !== undefined) clearTimeout(pollTimer);
+    pollTimer = setTimeout(poll, delay);
+  }
   function poll() {
-    const live = arenaMode(state?.mode) && state.phase === 'playing';
+    const live = liveArena();
     if (session && !document.hidden && !busy) {
       const input = live && SumoUI.input(state);
       if (input) send('sumoMove', false, input);
       else send('state');
     }
-    setTimeout(poll, live ? 40 : state?.you === -1 ? 650 : state?.display ? 1000 : 1500);
+    // Fallback when hidden, leaving a round or waiting for another action.
+    schedulePoll(live ? 250 : state?.you === -1 ? 650 : state?.display ? 1000 : 1500);
   }
-  setTimeout(poll, 1500);
+  if (globalThis.SumoUI) SumoUI.onControl = () => {
+    if (liveArena() && !busy) poll();
+  };
+  schedulePoll(1500);
 })();

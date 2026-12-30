@@ -22,15 +22,19 @@
   pad.onpointerdown=e=>{
     if(pointer!==null)return;
     pointer=e.pointerId;pad.setPointerCapture(pointer);steer(e);
+    window.SumoUI.onControl?.();
   };
   pad.onpointermove=steer;
   pad.onlostpointercapture=e=>{
-    if(pointer===e.pointerId){pointer=null;x=z=0;pad.firstElementChild.style.transform=''}
+    if(pointer===e.pointerId){
+      pointer=null;x=z=0;pad.firstElementChild.style.transform='';
+      window.SumoUI.onControl?.();
+    }
   };
   window.addEventListener('blur',release);
   document.addEventListener('visibilitychange',release);
-  el('sumoJump').onclick=()=>jump=true;
-  el('sumoDash').onclick=()=>dash=true;
+  el('sumoJump').onclick=()=>{jump=true;window.SumoUI.onControl?.()};
+  el('sumoDash').onclick=()=>{dash=true;window.SumoUI.onControl?.()};
 
   // Orthographic camera looking down the positive Z side of the ring.
   function floorTiles(s,t,draw){
@@ -301,6 +305,7 @@
         el('sumoLabels').append(tag);tags.set(p.id,tag);
       }
       const tag=tags.get(p.id);
+      tag.style.maxWidth=Math.max(0,2.8*px-5)+'px';
       tag.style.left=w/2+x*px+'px';
       tag.style.top=h/2+(.8*2.5+1.48)*px+'px';
       tag.style.opacity=String(u);
@@ -310,7 +315,12 @@
   }
   function animate(){
     const s=snapshot,t=s.serverNow+performance.now()-received;
-    const w=arena.clientWidth,h=arena.clientHeight,px=s.mode==='rush'?Math.min(w/(2*s.n+2),h/(1.2*s.n+6)):Math.min(w/17,h/14);
+    const w=arena.clientWidth,h=arena.clientHeight;
+    const compact=s.you!==-1&&(w<=600||h<=540);
+    const radius=compact?Math.max(5,s.radius):7;
+    const px=s.mode==='rush'
+      ? Math.min(w/(2*s.n+(compact?1:2)),h/(1.2*s.n+(compact?5:6)))
+      : Math.min(w/(2*radius+(compact?1.6:3)),h/(1.2*radius+5.6));
     if(s.phase==='finished'){
       podiumFrame(s,t,w,h);
       frame=requestAnimationFrame(animate);
@@ -354,16 +364,17 @@
         tag.textContent=rush?p.num:p.name;
         if(rush){
           tag.className=p.id===s.you?'rushNum rushMe':'rushNum';
-          tag.style.fontSize=Math.max(10,Math.min(18,px*.72))+'px';
+
         }
         tag.style.background=colors[p.color];
         el('sumoLabels').append(tag);
         tags.set(p.id,tag);poses.set(p.id,{x:p.x,y:p.y,z:p.z});
       }
       const pose=poses.get(p.id),tag=tags.get(p.id);
+      if(rush)tag.style.fontSize=Math.max(compact?14:10,Math.min(20,px*.8))+'px';
       for(const k of ['x','y','z'])pose[k]+=(p[k]-pose[k])*.45;
       tag.style.left=w/2+pose.x*px+'px';
-      tag.style.top=h/2+(.6*pose.z-.8*(pose.y+(p.big>t?3:2.1)))*px+'px';
+      tag.style.top=Math.max(30,h/2+(.6*pose.z-.8*(pose.y+(p.big>t?3:2.1)))*px)+'px';
 
     }
     scene(s,t,px,w,h);

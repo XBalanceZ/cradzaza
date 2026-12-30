@@ -934,21 +934,38 @@ body:has(#game:not([hidden]),#end:not([hidden]),#online:not([hidden]) #table:not
 #sumoPad i{width:40%;aspect-ratio:1;border-radius:50%;background:linear-gradient(#fff2cc,#ffb954);box-shadow:0 5px #81384a;pointer-events:none}
 #sumoControls button{width:min(23vw,110px);padding:0;aspect-ratio:1;color:white;background:#533d96;border:3px solid #fff7d9;box-shadow:0 6px #542947;font-weight:800;font-size:clamp(14px,4vw,19px)}
 #sumoControls #sumoDash{background:#d23641}
-#sumoBoard:has(#sumoResults:not([hidden])){
-  background:var(--sky);
+#sumoBoard:has(#sumoResults:not([hidden])):has(+ #begin:not([hidden])){
   padding-bottom:calc(82px + env(safe-area-inset-bottom))
 }
 #sumoResults{order:-1;max-width:85%}
-#sumoResults h2{font-size:clamp(22px,min(5vw,6dvh),54px);color:#ffe195;overflow-wrap:anywhere;line-height:1.2;text-shadow:0 3px 0 #552344}
+#sumoResults h2{margin:0;font-size:clamp(22px,min(5vw,6dvh),54px);color:#ffe195;overflow-wrap:anywhere;line-height:1.2;text-shadow:0 3px 0 #552344}
 #sumoBoard:has(#sumoResults:not([hidden])) #sumoArena{
   background:repeating-conic-gradient(from 0deg at 50% 60%,#ffcf6510 0deg 10deg,transparent 10deg 20deg)
 }
 #sumoBoard:has(#sumoResults:not([hidden])) #sumoLabels span{max-width:28%;font-size:clamp(12px,min(3.5vw,3dvh),24px)}
 #sumoBoard:not([hidden]):has(#sumoResults:not([hidden])) + #begin{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:2;width:min(65vw,300px)}
+@media(max-width:600px), (orientation:landscape) and (max-height:540px){
+  #sumoBoard:has(#sumoHud:not([hidden])) #sumoLabels span:not(.rushNum){font-size:16px;line-height:1.25}
+  #sumoHud{font-size:18px;line-height:1.3;left:max(12px,env(safe-area-inset-left));max-width:calc(100% - 184px);padding:8px 12px}
+  #sumoControls button{width:26vw;font-size:clamp(16px,4.6vw,20px)}
+  #sumoPad{width:42vw}
+}
 @media(orientation:landscape) and (max-height:540px){
-  #sumoBoard #sumoControls{position:absolute;bottom:0;width:100%;gap:10px;padding:14px}
-  #sumoPad{width:25vh;margin-right:auto}
-  #sumoControls button{width:18vh}
+  #sumoBoard:has(#sumoResults:not([hidden])){
+    padding-top:max(16px,env(safe-area-inset-top));
+  }
+  #sumoResults{max-width:42%}
+  #sumoResults h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #sumoBoard:has(#sumoHud:not([hidden])){padding-block:0}
+  #sumoHud{max-width:23vw;font-size:clamp(16px,2.4vw,21px)}
+  #sumoBoard #sumoControls{
+    position:absolute;bottom:max(12px,env(safe-area-inset-bottom));width:100%;
+    display:grid;grid-template-columns:1fr auto;align-items:end;gap:10px;
+    padding:0 max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left))
+  }
+  #sumoPad{grid-row:1/3;width:min(42dvh,20vw,162px)}
+  #sumoControls button{grid-column:2;width:min(28dvh,15vw,108px);font-size:clamp(15px,2.1vw,20px)}
+  #sumoDash{grid-row:2}
 }
 
 #sumoAudioRetry{position:fixed;z-index:60;top:max(10px,env(safe-area-inset-top));left:10px;background:#392855;color:#ffe195;min-height:44px;font-weight:700}

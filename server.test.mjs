@@ -3876,3 +3876,34 @@ test('Color Rush room accepts 30 mobile controllers and spectators wait for repl
   assert.equal(replay.fighters.length,30);
   await api('leave',{code,token});
 });
+
+test('arena controls send immediately when idle and account for network delay without overlapping', async () => {
+  const source = readFileSync(new URL('./online.js', import.meta.url), 'utf8')
+    .replace(/\}\)\(\);\s*$/, "session={};state={mode:'rush',phase:'playing'};})();");
+  let now = 0, timer, respond, requests = 0;
+  const context = {
+    $: () => ({classList:{add(){},remove(){}}}), games:{}, document:{addEventListener(){}},
+    addEventListener(){}, setInterval(){}, sessionStorage:{getItem(){return null}},
+    location:{hash:'',protocol:'https:'}, performance:{now:()=>now}, AbortSignal,
+    roomMusicUI:{}, SumoUI:{input:()=>({x:1,z:0})},
+    setTimeout(fn, delay){return timer={fn,delay}}, clearTimeout(){timer=null},
+    fetch:()=>new Promise(resolve=>{
+      requests++;
+      respond=()=>resolve({ok:true,json:async()=>({unchanged:true})});
+    })
+  };
+  runInNewContext(source, context);
+  context.SumoUI.onControl();
+  context.SumoUI.onControl();
+  assert.equal(requests,1);
+  now=110;
+  respond();
+  await new Promise(setImmediate);
+  assert.equal(timer.delay,0);
+  timer.fn();
+  assert.equal(requests,2);
+  now+=12;
+  respond();
+  await new Promise(setImmediate);
+  assert.equal(timer.delay,28);
+});
