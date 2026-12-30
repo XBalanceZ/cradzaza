@@ -160,7 +160,7 @@
       if(pose.roll)gl.uniformMatrix3fv(spin,false,identity);
     }
     return (s,t,px,w,h)=>{
-      const ratio=Math.min(devicePixelRatio,2);
+      const ratio=Math.min(devicePixelRatio,1.5,Math.sqrt(1920*1080/Math.max(1,w*h)));
       if(canvas.width!==Math.round(w*ratio)||canvas.height!==Math.round(h*ratio)){
         canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
       }
@@ -318,7 +318,7 @@
     }
     const me=s.fighters.find(p=>p.id===s.you);
     const count=s.fighters.filter(p=>p.alive).length;
-    hud.textContent=t<s.start?'เตรียมตัว  '+Math.ceil((s.start-t)/1000):
+    let status=t<s.start?'เตรียมตัว  '+Math.ceil((s.start-t)/1000):
       (s.you===-1?'เหลือ '+count+' คน':!me?'รอรอบหน้า':me.alive?me.name:'ตกเวทีแล้ว')+
       '  ·  '+Math.max(0,Math.ceil((s.start+75000-t)/1000))+' วิ';
     const rush=s.mode==='rush';
@@ -327,14 +327,17 @@
       hud.style.background=target.palette[s.target];
       const id=me?.alive?'#'+me.num:me?'ผู้ชม':'รอบ '+s.level+' · '+count+' คน';
       const seconds=Math.max(0,Math.ceil(((t<s.start?s.start:s.deadline)-t)/1000));
-      hud.textContent=id+' · '+(t<s.start?'พร้อม '+seconds:s.stage==='drop'?'รอด '+count+' คน':target.labels[s.target]+' · '+seconds+' วิ');
+      status=id+' · '+(t<s.start?'พร้อม '+seconds:s.stage==='drop'?'รอด '+count+' คน':target.labels[s.target]+' · '+seconds+' วิ');
     }
     const fallen=s.fighters.filter(p=>p.fellAt&&t-p.fellAt<1250);
-    if(!rush&&fallen.length)hud.textContent=fallen.map(p=>p.name).join(' · ')+' ตกเวที!';
+    if(!rush&&fallen.length)status=fallen.map(p=>p.name).join(' · ')+' ตกเวที!';
+    if(hud.textContent!==status)hud.textContent=status;
     for(const [id,until,text] of [['sumoDash',me?.dash,'พุ่งชน'],['sumoJump',me?.jump,'กระโดด']]){
       const b=el(id);
-      b.disabled=t<s.start||t<until||(rush&&s.stage==='drop');
-      b.textContent=t<until?((until-t)/1000).toFixed(1):rush?'ผลัก':text;
+      const disabled=t<s.start||t<until||(rush&&s.stage==='drop');
+      if(b.disabled!==disabled)b.disabled=disabled;
+      const label=t<until?((until-t)/1000).toFixed(1):rush?'ผลัก':text;
+      if(b.textContent!==label)b.textContent=label;
     }
     for(const p of s.fighters){
       if(!p.alive){

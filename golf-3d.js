@@ -2643,11 +2643,24 @@
       }
     }
 
+    // Locations remain valid for the lifetime of each linked program.
+    function cacheLocations(lookup) {
+      const programs = new Map();
+      return (program, name) => {
+        if (!programs.has(program)) programs.set(program, new Map());
+        const locations = programs.get(program);
+        if (!locations.has(name)) locations.set(name, lookup.call(gl, program, name));
+        return locations.get(name);
+      };
+    }
+    const uniformLocation = cacheLocations(gl.getUniformLocation);
+    const attribLocation = cacheLocations(gl.getAttribLocation);
+
     function bindSceneAttribs(prog, buf) {
       gl.bindBuffer(gl.ARRAY_BUFFER, buf);
       const stride = STRIDE_FLOATS * 4;
       const bind = (name, size, offset) => {
-        const loc = gl.getAttribLocation(prog, name);
+        const loc = attribLocation(prog, name);
         if (loc >= 0) {
           gl.enableVertexAttribArray(loc);
           gl.vertexAttribPointer(loc, size, gl.FLOAT, false, stride, offset * 4);
@@ -2664,14 +2677,16 @@
     function bindShadowAttribs(prog, buf) {
       gl.bindBuffer(gl.ARRAY_BUFFER, buf);
       const stride = STRIDE_FLOATS * 4;
-      const aPos = gl.getAttribLocation(prog, 'aPos');
-      const aSway = gl.getAttribLocation(prog, 'aSway');
+      const aPos = attribLocation(prog, 'aPos');
+      const aSway = attribLocation(prog, 'aSway');
       if (aPos >= 0) { gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, stride, 0); }
       if (aSway >= 0) { gl.enableVertexAttribArray(aSway); gl.vertexAttribPointer(aSway, 1, gl.FLOAT, false, stride, 11 * 4); }
     }
 
     function resize() {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      // Limit scene fill cost to Full HD while keeping DOM controls at native resolution.
+      const pixels = Math.max(1, canvas.clientWidth * canvas.clientHeight);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(1920 * 1080 / pixels));
       const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
       const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
       if (canvas.width !== w || canvas.height !== h) {
@@ -2707,9 +2722,9 @@
         gl.clearColor(1, 1, 1, 1);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         gl.useProgram(shadowProg);
-        gl.uniformMatrix4fv(gl.getUniformLocation(shadowProg, 'uLightVP'), false, lightVP);
-        gl.uniform1f(gl.getUniformLocation(shadowProg, 'uTime'), time);
-        gl.uniform2fv(gl.getUniformLocation(shadowProg, 'uWindVec'), windVec);
+        gl.uniformMatrix4fv(uniformLocation(shadowProg, 'uLightVP'), false, lightVP);
+        gl.uniform1f(uniformLocation(shadowProg, 'uTime'), time);
+        gl.uniform2fv(uniformLocation(shadowProg, 'uWindVec'), windVec);
         bindShadowAttribs(shadowProg, staticBuf);
         gl.drawArrays(gl.TRIANGLES, 0, staticVertCount);
         if (dynVertCount > 0) {
@@ -2728,13 +2743,13 @@
       gl.disable(gl.BLEND);
       gl.useProgram(skyProg);
       gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf);
-      const skyPos = gl.getAttribLocation(skyProg, 'aPos');
+      const skyPos = attribLocation(skyProg, 'aPos');
       gl.enableVertexAttribArray(skyPos);
       gl.vertexAttribPointer(skyPos, 2, gl.FLOAT, false, 0, 0);
-      gl.uniform3fv(gl.getUniformLocation(skyProg, 'uSkyTop'), currentTheme.skyTop);
-      gl.uniform3fv(gl.getUniformLocation(skyProg, 'uSkyBottom'), currentTheme.skyBottom);
-      gl.uniform3fv(gl.getUniformLocation(skyProg, 'uSunColor'), currentTheme.sunColor);
-      gl.uniform2f(gl.getUniformLocation(skyProg, 'uSunScreen'), 0.78, 0.80);
+      gl.uniform3fv(uniformLocation(skyProg, 'uSkyTop'), currentTheme.skyTop);
+      gl.uniform3fv(uniformLocation(skyProg, 'uSkyBottom'), currentTheme.skyBottom);
+      gl.uniform3fv(uniformLocation(skyProg, 'uSunColor'), currentTheme.sunColor);
+      gl.uniform2f(uniformLocation(skyProg, 'uSunScreen'), 0.78, 0.80);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
 
       const aspect = canvas.width / canvas.height;
@@ -2747,25 +2762,25 @@
       gl.enable(gl.DEPTH_TEST);
       gl.depthMask(true);
       gl.useProgram(sceneProg);
-      gl.uniformMatrix4fv(gl.getUniformLocation(sceneProg, 'uVP'), false, vp);
-      gl.uniformMatrix4fv(gl.getUniformLocation(sceneProg, 'uLightVP'), false, lightVP);
-      gl.uniform1f(gl.getUniformLocation(sceneProg, 'uTime'), time);
-      gl.uniform2fv(gl.getUniformLocation(sceneProg, 'uWindVec'), windVec);
-      gl.uniform3fv(gl.getUniformLocation(sceneProg, 'uSunDir'), sunDir);
-      gl.uniform3fv(gl.getUniformLocation(sceneProg, 'uSunColor'), currentTheme.sunColor);
-      gl.uniform3fv(gl.getUniformLocation(sceneProg, 'uAmbientSky'), currentTheme.ambientSky);
-      gl.uniform3fv(gl.getUniformLocation(sceneProg, 'uAmbientGround'), currentTheme.ambientGround);
-      gl.uniform3fv(gl.getUniformLocation(sceneProg, 'uShadowTint'), currentTheme.shadowTint);
-      gl.uniform3fv(gl.getUniformLocation(sceneProg, 'uSkyBottom'), currentTheme.skyBottom);
-      gl.uniform3fv(gl.getUniformLocation(sceneProg, 'uEye'), camEye);
-      gl.uniform3fv(gl.getUniformLocation(sceneProg, 'uFairwayB'), currentTheme.fairwayB);
-      gl.uniform3fv(gl.getUniformLocation(sceneProg, 'uGreenB'), currentTheme.greenB);
-      gl.uniform1f(gl.getUniformLocation(sceneProg, 'uShadowSize'), SHADOW_SIZE);
-      gl.uniform1f(gl.getUniformLocation(sceneProg, 'uUseShadow'), useShadows ? 1 : 0);
+      gl.uniformMatrix4fv(uniformLocation(sceneProg, 'uVP'), false, vp);
+      gl.uniformMatrix4fv(uniformLocation(sceneProg, 'uLightVP'), false, lightVP);
+      gl.uniform1f(uniformLocation(sceneProg, 'uTime'), time);
+      gl.uniform2fv(uniformLocation(sceneProg, 'uWindVec'), windVec);
+      gl.uniform3fv(uniformLocation(sceneProg, 'uSunDir'), sunDir);
+      gl.uniform3fv(uniformLocation(sceneProg, 'uSunColor'), currentTheme.sunColor);
+      gl.uniform3fv(uniformLocation(sceneProg, 'uAmbientSky'), currentTheme.ambientSky);
+      gl.uniform3fv(uniformLocation(sceneProg, 'uAmbientGround'), currentTheme.ambientGround);
+      gl.uniform3fv(uniformLocation(sceneProg, 'uShadowTint'), currentTheme.shadowTint);
+      gl.uniform3fv(uniformLocation(sceneProg, 'uSkyBottom'), currentTheme.skyBottom);
+      gl.uniform3fv(uniformLocation(sceneProg, 'uEye'), camEye);
+      gl.uniform3fv(uniformLocation(sceneProg, 'uFairwayB'), currentTheme.fairwayB);
+      gl.uniform3fv(uniformLocation(sceneProg, 'uGreenB'), currentTheme.greenB);
+      gl.uniform1f(uniformLocation(sceneProg, 'uShadowSize'), SHADOW_SIZE);
+      gl.uniform1f(uniformLocation(sceneProg, 'uUseShadow'), useShadows ? 1 : 0);
       if (useShadows) {
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, shadowTex);
-        gl.uniform1i(gl.getUniformLocation(sceneProg, 'uShadowMap'), 0);
+        gl.uniform1i(uniformLocation(sceneProg, 'uShadowMap'), 0);
       }
 
       bindSceneAttribs(sceneProg, staticBuf);
@@ -2775,7 +2790,7 @@
         gl.drawArrays(gl.TRIANGLES, 0, dynVertCount);
       }
       if (guideVertCount > 0) {
-        gl.uniform1f(gl.getUniformLocation(sceneProg, 'uUseShadow'), 0);
+        gl.uniform1f(uniformLocation(sceneProg, 'uUseShadow'), 0);
         bindSceneAttribs(sceneProg, guideBuf);
         gl.drawArrays(gl.TRIANGLES, 0, guideVertCount);
       }
@@ -2786,20 +2801,20 @@
       gl.depthMask(false);
       gl.useProgram(waterProg);
       gl.bindBuffer(gl.ARRAY_BUFFER, waterBuf);
-      const wPos = gl.getAttribLocation(waterProg, 'aPos');
+      const wPos = attribLocation(waterProg, 'aPos');
       gl.enableVertexAttribArray(wPos);
       gl.vertexAttribPointer(wPos, 3, gl.FLOAT, false, 0, 0);
-      gl.uniformMatrix4fv(gl.getUniformLocation(waterProg, 'uVP'), false, vp);
-      gl.uniform1f(gl.getUniformLocation(waterProg, 'uTime'), time);
-      gl.uniform3fv(gl.getUniformLocation(waterProg, 'uEye'), camEye);
-      gl.uniform3fv(gl.getUniformLocation(waterProg, 'uWaterShallow'), currentTheme.waterShallow);
-      gl.uniform3fv(gl.getUniformLocation(waterProg, 'uWaterDeep'), currentTheme.waterDeep);
-      gl.uniform3fv(gl.getUniformLocation(waterProg, 'uSkyBottom'), currentTheme.skyBottom);
-      gl.uniform3fv(gl.getUniformLocation(waterProg, 'uSunColor'), currentTheme.sunColor);
-      gl.uniform3fv(gl.getUniformLocation(waterProg, 'uSunDir'), sunDir);
-      gl.uniform4f(gl.getUniformLocation(waterProg, 'uIslandBox'), islandMeta.cx, islandMeta.cz, islandMeta.hx, islandMeta.hz);
-      gl.uniform1f(gl.getUniformLocation(waterProg, 'uCornerR'), islandMeta.cornerR);
-      gl.uniform1f(gl.getUniformLocation(waterProg, 'uArchipelago'), currentHole.islandMode === 'archipelago' ? 1 : 0);
+      gl.uniformMatrix4fv(uniformLocation(waterProg, 'uVP'), false, vp);
+      gl.uniform1f(uniformLocation(waterProg, 'uTime'), time);
+      gl.uniform3fv(uniformLocation(waterProg, 'uEye'), camEye);
+      gl.uniform3fv(uniformLocation(waterProg, 'uWaterShallow'), currentTheme.waterShallow);
+      gl.uniform3fv(uniformLocation(waterProg, 'uWaterDeep'), currentTheme.waterDeep);
+      gl.uniform3fv(uniformLocation(waterProg, 'uSkyBottom'), currentTheme.skyBottom);
+      gl.uniform3fv(uniformLocation(waterProg, 'uSunColor'), currentTheme.sunColor);
+      gl.uniform3fv(uniformLocation(waterProg, 'uSunDir'), sunDir);
+      gl.uniform4f(uniformLocation(waterProg, 'uIslandBox'), islandMeta.cx, islandMeta.cz, islandMeta.hx, islandMeta.hz);
+      gl.uniform1f(uniformLocation(waterProg, 'uCornerR'), islandMeta.cornerR);
+      gl.uniform1f(uniformLocation(waterProg, 'uArchipelago'), currentHole.islandMode === 'archipelago' ? 1 : 0);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
