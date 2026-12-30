@@ -1770,8 +1770,8 @@
       } else if (s.result) {
         addAction('กลับห้องรอ', () => send('reset'));
       }
-    } else if (arenaMode(s.mode)) {
-      if (!playing) addAction('เริ่ม ' + games[s.mode].title, () => send('start'), s.players.length < 2);
+    } else if (arenaMode(s.mode) || s.mode === 'potion') {
+      if (!playing) addAction(arenaStartLabel(s), () => send('start'), s.players.length < 2);
     } else if (s.mode === 'golf') {
       if (s.phase === 'waiting') {
         addAction('เริ่มเกมกอล์ฟ', () => send('start'), s.players.length < games.golf.minPlayers);
@@ -1824,7 +1824,11 @@
   const arenaMode = mode => mode === 'sumo' || mode === 'rush';
   const liveArena = () => arenaMode(state?.mode) && state.phase === 'playing';
   let pollTimer;
-  function renderSumo(s) {
+  function arenaStartLabel(s) {
+    if (s.phase === 'waiting') return 'เริ่ม ' + games[s.mode].title;
+    return s.mode === 'potion' ? 'เริ่มเกมใหม่' : 'เล่นอีกครั้ง';
+  }
+  function renderArenaRoom(s) {
     const host = s.you === -1, waiting = s.phase === 'waiting', playing = s.phase === 'playing';
     $('table').className = 'sumoTable ' + (host ? 'bigScreen ' : '') + (waiting ? 'lobbyWaiting' : 'sumoActive inRound');
     for (const id of ['stageLive','mine','take','logOpen','spyBoard','mouseBoard','mousePhone','mouseSettings','mouseDecision','mouseTest','golfSettings','dmLobby','dmResult']) $(id).hidden = true;
@@ -1834,7 +1838,7 @@
     $('resetRoom').hidden = !host || waiting;
     $('begin').hidden = !host || playing;
     $('begin').disabled = s.players.length < 2;
-    $('begin').textContent = waiting ? 'เริ่ม ' + games[s.mode].title : 'เล่นอีกครั้ง';
+    $('begin').textContent = arenaStartLabel(s);
     $('members').textContent = s.players.map(p => p.name).join(' · ');
     $('roomStatus').textContent = s.players.length + ' / ' + games[s.mode].maxPlayers + ' คน · ' + (s.players.length < 2 ? 'ต้องมีอย่างน้อย 2 คน' : s.mode==='rush'?'วิ่งไปยืนบนสีที่ประกาศ':'ชนคู่แข่งให้ตกเวที');
     if (waiting && host && $('invite').hidden) {
@@ -1842,7 +1846,11 @@
       showInvite(s.code);
     }
     $('invite').hidden = !host || !waiting;
-    SumoUI.update(s);
+    if (s.mode === 'potion') {
+      if (s.phase === 'finished' && s.isController) $('begin').hidden = false;
+      $('roomStatus').textContent = s.players.length + ' / 20 คน · ' + (s.players.length < 2 ? 'ต้องมีอย่างน้อย 2 คน' : 'เพดานสุ่ม 10–20 · เกินเพดานรับ 1 ช็อต');
+      PotionUI.update(s, send, pushSettings);
+    } else SumoUI.update(s);
     renderRemote(s);
   }
   function render(s) {
@@ -1867,6 +1875,7 @@
     const changed = state?.mode !== s.mode;
     if (changed || controlChanged) {
       if (changed) {
+        if (state?.mode === 'potion') PotionUI.close();
         if (arenaMode(state?.mode)) SumoUI.close();
         if (state?.mode === 'mouse') clearMouse();
         if (state?.mode === 'golf') {
@@ -1940,7 +1949,7 @@
       $('packTip').hidden = s.names.length <= 7;
     }
     if (canControl && s.phase !== 'playing' && s.mode !== 'mouse') applyRoomSettings(s);
-    if (arenaMode(s.mode)) return renderSumo(s);
+    if (arenaMode(s.mode) || s.mode === 'potion') return renderArenaRoom(s);
     if (s.mode === 'dm') { renderDm(s, previous); renderRemote(s); return }
     if (s.mode === 'mouse') { renderMouse(s, previous); renderRemote(s); return }
     if (s.mode === 'undercover') { renderUndercover(s); renderRemote(s); return }
@@ -2027,8 +2036,9 @@
   };
   $('roundLog').onclose = () => $('logCards').replaceChildren();
   function exit() {
-    if (arenaMode(state?.mode)) {
-      SumoUI.close();
+    if (arenaMode(state?.mode) || state?.mode === 'potion') {
+      if (state.mode === 'potion') PotionUI.close();
+      else SumoUI.close();
       $('table').className = '';
       for (const id of ['roomTitle','members','roomStatus','codeLabel','roomCode']) $(id).hidden = false;
     }
@@ -2101,7 +2111,7 @@
     if (busy) {
       const mouseReset = action === 'reset' && state?.mode === 'mouse';
       if ((busy === 'state' || busy === 'sumoMove' || mouseReset) && action !== 'state' && (!queued || mouseReset)) {
-        const ballot = ['vote', 'spyVote', 'spyFinalVote'].includes(action);
+        const ballot = ['brew', 'vote', 'spyVote', 'spyFinalVote'].includes(action);
         // Keep the original vote identity even if polling advances the round.
         if (ballot) fields = { ...fields, version: state.version, roundId: state.roundId, voteId: state.voteId };
         queued = { action, version: state?.version, display, fields, ballot: ballot || action === 'dmSkipDiscussion', code: state?.code, mode: state?.mode, mouseReset, roundId: state?.roundId };
@@ -2286,7 +2296,7 @@
     $(id).onclick = () => send(action);
   $('depart').onclick = () => {
     const prompt = state?.you === -1 ? 'ปิดห้องสำหรับทุกคน?' : !state?.players ? 'ออกจากห้องและทิ้งไพ่ของคุณ?' :
-      state.private ? 'ออกจากห้องและยกเลิกรอบนี้สำหรับทุกคน?' : 'ออกจากห้อง?';
+      state.private && state.mode !== 'potion' ? 'ออกจากห้องและยกเลิกรอบนี้สำหรับทุกคน?' : 'ออกจากห้อง?';
     if (confirm(prompt)) send('leave');
   };
   $('peek').onclick = () => {
@@ -2358,7 +2368,7 @@
       else send('state');
     }
     // Fallback when hidden, leaving a round or waiting for another action.
-    schedulePoll(live ? 250 : state?.you === -1 ? 650 : state?.display ? 1000 : 1500);
+    schedulePoll(live ? 250 : state?.mode === 'potion' && state.phase === 'playing' ? 450 : state?.you === -1 ? 650 : state?.display ? 1000 : 1500);
   }
   if (globalThis.SumoUI) SumoUI.onControl = () => {
     if (liveArena() && !busy) poll();

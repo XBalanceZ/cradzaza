@@ -12,6 +12,7 @@
         rel="stylesheet">
     <link rel="stylesheet" href="theme.css">
     <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="potion.css">
     <style>
         #controllerStatus {
             margin: 8px 0 4px;
@@ -1564,6 +1565,9 @@
                 <button data-game="ranks" aria-pressed="false">
                     <span class="art choice rankArt" aria-hidden="true"><i>A♠</i><i>K♥</i></span>
                     <strong>ไพ่สั่งวง</strong><span class="gameInfo">จั่วแล้วทำตามหน้าไพ่ · 52 ใบต่อสำรับ</span></button>
+                <button data-game="potion" aria-pressed="false">
+                    <span class="art potionArt" aria-hidden="true"><i class="cauldron"></i></span>
+                    <strong>นักปรุงยาพิษ</strong><span class="gameInfo">หม้อเดียวทั้งวง · จอกลาง + มือถือ 2–20 คน</span></button>
                 <button data-game="rush" aria-pressed="false">
                     <span class="art rushArt" aria-hidden="true"><svg width="46%" height="74%" viewBox="0 0 100 100" fill="none" stroke="white" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"><circle cx="68" cy="15" r="10" fill="white" stroke="none"/><path d="M22 41L39 28 57 34 42 57 65 68 59 90M43 56L27 74H9M57 34L72 47 91 39"/></svg></span>
                     <strong>Color Rush</strong><span class="gameInfo">วิ่งหาสี · 2–30 คน</span></button>
@@ -1874,6 +1878,100 @@
             <section id="golfBoard" hidden></section>
             <label class="packPicker" hidden>จำนวนสำรับ <select id="roomPacks"></select><small id="packTip" hidden>เกิน
                     7 คน แนะนำ 2 สำรับ</small></label>
+            <details id="potionOptions" hidden><summary>ตั้งค่าโรงเรียนเวทมนตร์</summary><div></div></details>
+            <section id="potionBoard" hidden>
+                <header><h2 id="brewTitle" aria-live="polite"></h2></header>
+                <div id="brewClock"></div>
+                <div id="brewPot">
+                    <button id="brewToolsToggle" hidden aria-label="แสดงหรือซ่อนเครื่องมือห้อง"></button>
+                    <svg class="cauldron" viewBox="0 0 500 410" aria-hidden="true">
+                        <defs>
+                            <linearGradient id="potGold" x2="0" y2="1">
+                                <stop stop-color="#fff6b0"/><stop offset=".23" stop-color="#ffcb65"/>
+                                <stop offset=".55" stop-color="#b75929"/><stop offset=".82" stop-color="#ffda78"/>
+                                <stop offset="1" stop-color="#9d482c"/>
+                            </linearGradient>
+                            <radialGradient id="potIron" cx=".33" cy=".23" r=".84">
+                                <stop stop-color="#9681cf"/><stop offset=".32" stop-color="#564286"/>
+                                <stop offset=".72" stop-color="#281b4b"/><stop offset=".9" stop-color="#110e2e"/>
+                                <stop offset="1" stop-color="#483463"/>
+                            </radialGradient>
+                            <linearGradient id="potGlass" x2="0" y2="1">
+                                <stop stop-color="#171635"/><stop offset="1" stop-color="#473062"/>
+                            </linearGradient>
+                            <linearGradient id="potElixir" x2="0" y2="1">
+                                <stop stop-color="currentColor"/><stop offset=".24" stop-color="currentColor" stop-opacity=".55"/>
+                                <stop offset=".86" stop-color="currentColor" stop-opacity=".16"/>
+                            </linearGradient>
+                            <radialGradient id="potFroth">
+                                <stop stop-color="#fffce1"/><stop offset=".6" stop-color="currentColor"/>
+                                <stop offset="1" stop-color="currentColor" stop-opacity=".4"/>
+                            </radialGradient>
+                            <radialGradient id="potHalo">
+                                <stop stop-color="currentColor" stop-opacity=".65"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/>
+                            </radialGradient>
+                            <path id="potWindow" d="M93 162 Q250 211 407 162 C465 282 367 350 250 350 S35 282 93 162Z"/>
+                            <clipPath id="potClip"><use href="#potWindow"/></clipPath>
+                            <path id="potStar" d="M0 -16 Q2 -2 12 0 Q2 2 0 16 Q-2 2 -12 0 Q-2 -2 0 -16" fill="#fff5be"/>
+                            <g id="potSide">
+                                <path d="M109 195 C-14 224 2 81 103 133" fill="none" stroke="#241638" stroke-width="28"/>
+                                <path d="M109 192 C-14 221 2 78 103 130" fill="none" stroke="url(#potGold)" stroke-width="18"/>
+                                <path d="M102 314 Q107 350 84 378 Q116 408 163 337" fill="#25193f" stroke="url(#potGold)" stroke-width="9"/>
+                            </g>
+                            <g id="potBubble">
+                                <circle r="10" fill="url(#potFroth)" fill-opacity=".52" stroke="currentColor"/>
+                                <path d="M-6 -3 Q-5 -6 -2 -6" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"/>
+                            </g>
+                        </defs>
+                        <ellipse cx="250" cy="385" rx="182" ry="17" fill="#0e0828" opacity=".6"/>
+                        <ellipse class="brewAura" cx="250" cy="170" rx="305" ry="224" fill="url(#potHalo)"/>
+                        <g class="potBody">
+                            <use href="#potSide"/><use href="#potSide" transform="translate(500) scale(-1 1)"/>
+                            <path d="M97 105 C-28 258 71 376 250 376 S528 258 403 105Z" fill="url(#potIron)" stroke="#130c31" stroke-width="7"/>
+                            <use href="#potWindow" fill="url(#potGlass)" stroke="url(#potGold)" stroke-width="6"/>
+                            <g clip-path="url(#potClip)">
+                                <g class="brewLiquid">
+                                    <g class="brewWave">
+                                        <path d="M0 0 Q50 -15 100 0 T200 0 T300 0 T400 0 T500 0 T600 0 T700 0 V240 H0Z" fill="url(#potElixir)" stroke="currentColor" stroke-width="5"/>
+                                    </g>
+                                </g>
+                                <path d="M111 186 Q76 258 129 295" stroke="#fff" opacity=".14" fill="none" stroke-width="14" stroke-linecap="round"/>
+                            </g>
+                            <path d="M88 109 Q250 60 412 109 L413 144 Q250 205 87 144Z" fill="url(#potIron)" stroke="url(#potGold)" stroke-width="6"/>
+                            <ellipse cx="250" cy="105" rx="178" ry="43" fill="url(#potGold)" stroke="#532448" stroke-width="4"/>
+                            <ellipse cx="250" cy="101" rx="163" ry="34" fill="#231531" stroke="#fff2ad" stroke-width="3"/>
+                            <ellipse cx="250" cy="107" rx="155" ry="27" fill="url(#potFroth)"/>
+                            <ellipse class="brewRipple" cx="250" cy="108" rx="121" ry="17" fill="none" stroke="#fff" stroke-width="3"/>
+                            <path d="M110 144 Q130 227 210 171 M390 144 Q370 227 290 171" stroke="url(#potGold)" stroke-width="4" fill="none"/>
+                            <path d="M224 159 L250 134 276 159 250 196Z" fill="url(#potGold)"/>
+                            <path d="M235 159 L250 144 265 159 250 182Z" fill="currentColor"/>
+                            <path d="M235 159 L250 144 250 165Z" fill="#fff9d9"/>
+                            <use href="#potStar" x="154" y="188"/><use href="#potStar" x="346" y="188"/>
+                            <path d="M227 317 A24 24 0 0 0 273 317 A30 30 0 0 1 227 317" fill="#ffe492"/>
+                            <use href="#potStar" transform="translate(250 319) scale(.65)"/>
+                        </g>
+                        <g class="potBubbles">
+                            <use href="#potBubble" x="138" y="105" style="--delay:-1s"/>
+                            <use href="#potBubble" x="192" y="97" style="--delay:-2.3s"/>
+                            <use href="#potBubble" x="228" y="111" style="--delay:-.4s"/>
+                            <use href="#potBubble" x="289" y="100" style="--delay:-1.8s"/>
+                            <use href="#potBubble" x="354" y="108" style="--delay:-.8s"/>
+                            <use href="#potStar" x="90" y="85" style="--delay:-.6s"/>
+                            <use href="#potStar" x="322" y="88" style="--delay:-2s"/>
+                        </g>
+                        <g class="brewSplash"></g>
+                    </svg>
+                    <div><b id="brewLevel" aria-label="ค่าพิษและเพดาน"></b><span id="brewMargin"></span></div>
+                </div>
+                <div id="brewMessage" aria-live="polite"></div>
+                <div id="brewHand"></div>
+                <button id="brewConfirm" class="main" hidden>ผสมลงหม้อ</button>
+                <details id="brewHistory">
+                    <summary>ยอดช็อตและประวัติ</summary>
+                    <div id="brewPlayers"></div>
+                    <div id="brewLog"></div>
+                </details>
+            </section>
             <section id="sumoBoard" hidden>
                 <div id="sumoArena"><canvas id="sumoWorld"></canvas><div id="sumoLabels"></div></div>
                 <strong id="sumoHud"></strong>
@@ -2015,8 +2113,10 @@
     <script src="games/mouse.js"></script>
     <script src="games/undercover.js"></script>
     <script src="games/dm.js"></script>
+    <script src="games/potion.js"></script>
     <script src="games/rush.js"></script>
     <script src="games/sumo.js"></script>
+    <script src="potion-ui.js"></script>
     <script src="sumo-ui.js"></script>
     <script src="games/golf.js"></script>
     <script src="golf-3d.js"></script>

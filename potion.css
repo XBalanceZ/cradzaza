@@ -1,0 +1,163 @@
+.art.potionArt,#potionBoard{
+  background:radial-gradient(ellipse at 50% 10%,#773fb275,transparent 65%),var(--stars),linear-gradient(155deg,#322057,#150e32 78%);
+}
+.potionArt .cauldron{
+  display:block;position:relative;width:74%;aspect-ratio:1.32;margin:18% auto 6%;
+  border-radius:22% 22% 48% 48% / 34% 34% 64% 64%;
+  background:linear-gradient(to top,color-mix(in srgb,var(--ink,#b57aff) 64%,#251736) var(--fill,70%),transparent 0),
+    radial-gradient(ellipse at 30% 26%,#66568d,#211634 70%);
+  border:2px solid #e4ae60;box-shadow:inset 0 -8px 10px #0a041a99,0 6px 0 -2px #120728,0 0 22px #bb72ff55;
+}
+.potionArt .cauldron:before{
+  content:"";position:absolute;inset:-12% -6% 76%;border-radius:50%;
+  background:radial-gradient(ellipse,#fff7cb,var(--ink,#a553ff) 60%,#411957);
+  border:3px solid #ffdc8e;box-shadow:0 4px #804423,0 -5px 18px var(--ink,#cf73ff);
+}
+.potionArt .cauldron:after{
+  content:"✦";position:absolute;color:#fff3cc;inset:24% 0 auto;font:normal bold 1.2em/1.2 Georgia;text-shadow:0 1px 4px #150722;
+}
+.art.potionArt .cauldron{width:45%;font-size:clamp(16px,3vw,40px);text-align:center}
+#potionBoard,#potionOptions{width:min(100%,1050px);border:1px solid #edc57977;border-radius:22px;text-align:center;padding:clamp(10px,2vw,24px);overflow-wrap:anywhere}
+#potionOptions{background:#281644}
+#potionOptions>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-top:10px}
+#potionOptions select{display:block;width:100%;padding:7px;font:inherit;background:#170e31;color:#ffdc8e;border:1px solid #ffffff40;border-radius:10px}
+#brewClock,#potionOptions summary{color:#ffe09d;font-weight:bold}
+#potionBoard h2{font-size:clamp(22px,3vw,42px);margin:3px;line-height:1.35}
+#brewPot,#brewHand,#brewPlayers{display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin:12px auto}
+#brewPot{--ink:#68f5d0;align-items:center;gap:clamp(14px,3vw,40px);color:var(--ink);font-size:clamp(16px,2vw,24px)}
+#brewPot.danger{--ink:#ff907d}
+#brewPot .cauldron{width:min(38vw,23dvh,220px);margin:8px 0}
+#brewPot b{display:block;color:white;font-size:1.8em;line-height:1.2}
+#brewMargin{font-size:.9em}
+#brewHand [aria-pressed=true]{outline:3px solid #fff3ac;background:#67388b}
+#brewHand button{width:min(28%,120px);min-height:104px;display:grid;justify-items:center;align-content:center;padding:7px 2px;border-radius:14px;background:linear-gradient(155deg,#42295e,#170f32);border:2px solid var(--ink);color:var(--ink);line-height:1.17}
+#brewHand span{font-size:30px}
+#brewHand strong{font-size:21px}
+#brewHand small{font-size:clamp(12px,3.5vw,15px);color:white}
+#brewMessage{font-size:clamp(16px,2.1vw,28px);font-weight:700;color:#ffedbb}
+#brewConfirm{width:min(100%,380px);font-size:18px}
+#brewPlayers span{padding:5px 11px;border-radius:14px;background:#ffffff12}
+#brewPlayers .brewMe{color:#fff3b2;border:1px solid #ffe19c}
+#brewHistory{color:#d9c4ec;font-size:15px}
+#brewHistory p{margin:6px}
+#brewHistory summary,#potionOptions summary{cursor:pointer}
+@media(prefers-reduced-motion:no-preference){
+  #brewHand [aria-pressed=true]{transform:translateY(-4px)}
+}
+#online #potionBoard{display:block;width:min(100%,760px)}
+#brewHand:empty{display:none}
+.bigScreen #brewClock,.bigScreen #brewPlayers{font-size:clamp(18px,1.6vw,25px)}
+@media(max-width:600px){
+  #brewPot,#brewHand{margin:8px auto}
+  #brewHand button{min-height:92px;width:29%}
+  #brewHand button:nth-child(n+7),#brewHand:has(:nth-child(7)) button{width:23%}
+}
+#potionBoard header{display:block}
+@media(orientation:landscape) and (max-height:540px){
+  #online #potionBoard:has(#brewHand button){
+    display:grid;grid-template-columns:38% 1fr;gap:4px 12px;align-items:center;
+    padding:6px 54px 10px 10px
+  }
+  #potionBoard h2{font-size:18px;margin:0}
+  #potionBoard header,#brewClock,#brewPot{grid-column:1;width:100%;margin:0}
+  #brewHand{grid-column:2;grid-row:1/3;width:100%;margin:0;gap:4px}
+  #brewConfirm{grid-column:2;grid-row:3;justify-self:center;padding:6px;min-height:42px}
+  #potionBoard:has(#brewHand button) #brewMessage{grid-column:1/-1;grid-row:4;font-size:15px}
+  #brewHistory,#brewPlayers{grid-column:1/-1;justify-self:center}
+  #brewHand button{min-height:74px;width:18%;padding:4px 0}
+  #brewHand span{font-size:22px}
+  #brewHand small{font-size:13px}
+  #brewHand strong{font-size:17px}
+  #brewPot b{font-size:15px}
+  #brewPot .cauldron{width:min(10vw,18dvh);margin:10px 0 3px}
+  #brewPot{gap:10px;font-size:14px}
+}
+#potionBoard.exploded{border-color:#ff8a68;background:radial-gradient(ellipse at top,#862e45,#201132 80%)}
+#potionBoard.exploded h2{color:#ffdd91}
+
+#brewMessage:empty,#brewMargin:empty{display:none}
+#brewHistory{margin-top:16px}
+#brewHistory summary{display:list-item;width:fit-content;margin:auto;padding:8px 14px}
+#brewLog{max-height:28dvh;overflow:auto}
+#brewLog p{padding:6px;border-top:1px solid #ffffff18}
+#online #potionBoard.exploded{
+  width:min(100%,580px);padding:clamp(16px,4dvh,40px) 16px 12px;
+  background:radial-gradient(ellipse at 50% 60%,#74283999,transparent 68%),linear-gradient(155deg,#391b3f,#1a1034);
+  border-color:#f593705c
+}
+#potionBoard.exploded #brewPot{display:grid;place-items:center;margin:24px auto 0;gap:0}
+#potionBoard.exploded #brewPot>*{grid-area:1/1}
+#potionBoard.exploded .cauldron{width:clamp(140px,22dvh,190px);margin:14px auto 8px}
+#potionBoard.exploded .cauldron:after{content:none}
+#potionBoard.exploded #brewLevel{position:relative;margin-top:0;transform:translateY(77%);font-size:clamp(16px,2.5dvh,20px);text-shadow:0 2px 6px #4a1017}
+#potionBoard.exploded #brewHistory{margin-top:12px}
+#potionBoard.exploded #brewHistory:not([open]) summary{color:#dec7de}
+@media(orientation:landscape) and (max-height:540px){
+  #online #potionBoard.exploded{display:grid;grid-template-columns:35% 1fr;align-items:center;width:min(80vw,580px);padding:6px 12px}
+  #potionBoard.exploded #brewPot{grid-column:1;grid-row:1/3;margin:0}
+  #potionBoard.exploded .cauldron{width:100px}
+  #potionBoard.exploded #brewLevel{font-size:12px}
+  #potionBoard.exploded header{grid-column:2;align-self:end}
+  #potionBoard.exploded #brewHistory{grid-column:2;align-self:start;margin:0}
+}
+
+#online #potionBoard.brewDisplay{
+  width:100%;background:none;border:0;padding:0
+}
+#potionBoard.brewDisplay h2{font-size:clamp(28px,min(6vw,8dvh),82px);color:#ffe7a2}
+.brewDisplay #brewPot{display:grid;position:relative;place-items:center;margin:5dvh auto 0;gap:0;width:fit-content}
+.brewDisplay #brewPot>*{grid-area:1/1}
+#potionBoard.brewDisplay #brewPot .cauldron{width:min(82vw,62dvh,640px);margin:1dvh auto}
+.brewDisplay #brewPot .cauldron:after,.brewDisplay #brewMargin{display:none}
+#potionBoard.brewDisplay #brewPot #brewLevel{
+  position:relative;font-size:clamp(20px,min(8vw,6dvh),62px);margin-top:0;transform:translateY(77%);text-shadow:0 3px 10px #160b32
+}
+#brewToolsToggle{position:absolute;inset:0;z-index:1;border:none;background:transparent}
+body:has(#potionBoard.brewDisplay:not([hidden],.showTools) #brewToolsToggle:not([hidden])) :is(#mobileTools,#roomMusic,#playerCount,#roomTools){display:none!important}
+
+#brewPot .cauldron{display:block;height:auto;overflow:visible;color:var(--ink);pointer-events:none}
+#brewPot.warming{--ink:#ffcb4d}
+#brewPot.danger{--ink:#ff6159}
+#brewPot .brewLiquid{transform:translateY(var(--surface))}
+.brewRipple,.brewSplash use{opacity:0}
+.potBubbles use,.brewSplash use,.potBody,.brewRipple{
+  transform-box:fill-box;transform-origin:center
+}
+.potBubbles use{transform:translateY(-20px) scale(.65)}
+.potBubbles use:nth-child(even){transform:translateY(-50px)}
+#potionBoard.brewDisplay.exploded #brewPot .cauldron{width:min(68vw,46dvh,500px)}
+#potionBoard.brewDisplay.exploded #brewPot #brewLevel{font-size:min(7vw,4.8dvh,50px)}
+@media(prefers-reduced-motion:no-preference){
+  #brewPot .cauldron{transition:color .45s}
+  .brewLiquid{transition:transform .65s cubic-bezier(.22,.84,.35,1)}
+  .brewWave{animation:brewWave 3.8s linear infinite}
+  .brewRipple{animation:brewRipple 2s ease-out infinite}
+  .brewAura{animation:brewPulse 2.4s ease-in-out infinite alternate}
+  .potBubbles use{animation:brewRise 2.8s var(--delay) ease-in infinite}
+  .danger .potBubbles use{animation-duration:1.55s}
+  .danger .brewWave{animation-duration:1.5s}
+  .danger .brewAura{animation-duration:.75s}
+  .brewing .potBody{animation:brewBounce .6s ease-out}
+  .brewing .brewSplash use,.exploded .brewSplash use{animation:brewSplash .88s var(--lag) ease-out both}
+  .brewing .brewSplash{transform-origin:250px 103px;transform:scale(.58)}
+  .exploded .potBody{animation:brewShake .62s ease-out}
+  .exploded .brewAura{animation:brewBurst 1s ease-out}
+  @keyframes brewWave{to{transform:translateX(-200px)}}
+  @keyframes brewPulse{from{opacity:.4}to{opacity:.95}}
+  @keyframes brewRipple{from{transform:scale(.16);opacity:.8}to{transform:scale(1.19);opacity:0}}
+  @keyframes brewRise{
+    0%{opacity:0;transform:scale(.25)}
+    25%{opacity:1;transform:translate(6px,-15px) scale(.85)}
+    70%{opacity:.84;transform:translate(-5px,-59px) scale(1)}
+    100%{opacity:0;transform:translate(7px,-100px) scale(.35)}
+  }
+  @keyframes brewBounce{30%{transform:translateY(7px) scale(1.04,.94)}65%{transform:translateY(-5px) scale(.98,1.025)}}
+  @keyframes brewSplash{
+    0%{opacity:0;transform:scale(.2)}
+    12%{opacity:1}
+    55%{opacity:1;transform:translate(calc(var(--dx)*.65),var(--dy)) scale(1.1)}
+    100%{opacity:0;transform:translate(var(--dx),18px) scale(.2)}
+  }
+  @keyframes brewShake{20%{transform:rotate(-6deg)}40%{transform:rotate(5deg)}60%{transform:rotate(-3deg)}80%{transform:rotate(2deg)}}
+  @keyframes brewBurst{25%{opacity:1;transform:scale(1.35);transform-origin:center}100%{opacity:.55}}
+}
